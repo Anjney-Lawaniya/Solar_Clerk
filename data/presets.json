@@ -1,0 +1,1007 @@
+{
+  "v": 1,
+  "schema": "solar-clerk-presets:v1",
+  "generated_utc": "2026-12-17T20:05:47Z",
+  "engine_rev": "noaa-haurwitz-erbs-sapm-static:v1",
+  "site": {
+    "lat": 28.61,
+    "lon": 77.21,
+    "alt_m": 217.0,
+    "tilt_deg": 25.0,
+    "az_north_deg": 180.0,
+    "dc_kwp": 3.0,
+    "ac_kw": 3.0,
+    "mount": "open_rack_glass_polymer",
+    "gamma_c": -0.0047,
+    "inverter_eff": 0.96
+  },
+  "provenance_tags": [
+    "measured_operational",
+    "measured_aggregate",
+    "modeled_weather",
+    "synthetic_pv",
+    "synthetic_image"
+  ],
+  "presets": {
+    "delhi-fog": {
+      "preset_id": "delhi-fog",
+      "replay_fixture": "fog-weather",
+      "clock": "2024-01-14T13:00:00+05:30",
+      "site": {
+        "lat": 28.61,
+        "lon": 77.21,
+        "alt_m": 217.0,
+        "tilt_deg": 25.0,
+        "az_north_deg": 180.0,
+        "dc_kwp": 3.0,
+        "ac_kw": 3.0,
+        "mount": "open_rack_glass_polymer",
+        "gamma_c": -0.0047,
+        "inverter_eff": 0.96
+      },
+      "battery": {
+        "capacity_kwh": 5.0,
+        "soc_pct": 60.0,
+        "floor_pct": 20.0,
+        "warn_pct": 30.0,
+        "charge_kw": 2.0,
+        "discharge_kw": 2.0,
+        "eta_charge": 0.95,
+        "eta_discharge": 0.95,
+        "grid_charge_allowed": true
+      },
+      "load": {
+        "base_hour_kwh": [
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.3,
+          0.5,
+          0.4,
+          0.3,
+          0.3,
+          0.4,
+          0.5,
+          0.5,
+          0.4,
+          0.4,
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.7,
+          0.5,
+          0.4,
+          0.3
+        ],
+        "flex": {
+          "kw": 1.5,
+          "duration_h": 1,
+          "earliest_start_hour": 8,
+          "end_by_hour": 17,
+          "baseline_start_hour": 19
+        }
+      },
+      "soil": {
+        "mode": "static",
+        "known_clean_at": "2024-01-09T08:00:00+05:30",
+        "rate_per_day": 0.002,
+        "cap": 0.1,
+        "rain_mm": 3.0,
+        "rain_probability_pct": 60.0
+      },
+      "tariff_inr_kwh": 8.0,
+      "wash_cost_inr": 150.0,
+      "telemetry": {
+        "mode": "interval",
+        "provenance": "synthetic_pv",
+        "rows": [
+          {
+            "date": "2024-01-11",
+            "energy_kwh": 10.5,
+            "declared_gap": 0.03,
+            "expected_kwh": 10.8,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-12",
+            "energy_kwh": 11.6,
+            "declared_gap": 0.03,
+            "expected_kwh": 12.0,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-13",
+            "energy_kwh": 8.9,
+            "declared_gap": 0.03,
+            "expected_kwh": 9.1,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-14",
+            "energy_kwh": 11.3,
+            "declared_gap": 0.06,
+            "expected_kwh": 12.1,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-15",
+            "energy_kwh": 12.0,
+            "declared_gap": 0.03,
+            "expected_kwh": 12.4,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-16",
+            "energy_kwh": 11.5,
+            "declared_gap": 0.03,
+            "expected_kwh": 11.8,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-17",
+            "energy_kwh": 13.8,
+            "declared_gap": 0.03,
+            "expected_kwh": 14.2,
+            "provenance": "synthetic_pv"
+          }
+        ]
+      },
+      "healthy_reference": {
+        "synthetic": true,
+        "n": 14,
+        "label": "simulated healthy reference, n=14",
+        "grid": [
+          -0.065,
+          -0.055,
+          -0.045,
+          -0.035,
+          -0.025,
+          -0.015,
+          -0.005,
+          0.005,
+          0.015,
+          0.025,
+          0.035,
+          0.045,
+          0.055,
+          0.065
+        ],
+        "baseline_expected_kwh": 11.8,
+        "rows": [
+          {
+            "day": "healthy-ref-01",
+            "r_ref": -0.065,
+            "expected_kwh": 11.8,
+            "observed_kwh": 12.5
+          },
+          {
+            "day": "healthy-ref-02",
+            "r_ref": -0.055,
+            "expected_kwh": 11.8,
+            "observed_kwh": 12.4
+          },
+          {
+            "day": "healthy-ref-03",
+            "r_ref": -0.045,
+            "expected_kwh": 11.8,
+            "observed_kwh": 12.3
+          },
+          {
+            "day": "healthy-ref-04",
+            "r_ref": -0.035,
+            "expected_kwh": 11.8,
+            "observed_kwh": 12.2
+          },
+          {
+            "day": "healthy-ref-05",
+            "r_ref": -0.025,
+            "expected_kwh": 11.8,
+            "observed_kwh": 12.1
+          },
+          {
+            "day": "healthy-ref-06",
+            "r_ref": -0.015,
+            "expected_kwh": 11.8,
+            "observed_kwh": 12.0
+          },
+          {
+            "day": "healthy-ref-07",
+            "r_ref": -0.005,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.8
+          },
+          {
+            "day": "healthy-ref-08",
+            "r_ref": 0.005,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.7
+          },
+          {
+            "day": "healthy-ref-09",
+            "r_ref": 0.015,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.6
+          },
+          {
+            "day": "healthy-ref-10",
+            "r_ref": 0.025,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.5
+          },
+          {
+            "day": "healthy-ref-11",
+            "r_ref": 0.035,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.4
+          },
+          {
+            "day": "healthy-ref-12",
+            "r_ref": 0.045,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.2
+          },
+          {
+            "day": "healthy-ref-13",
+            "r_ref": 0.055,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.1
+          },
+          {
+            "day": "healthy-ref-14",
+            "r_ref": 0.065,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.0
+          }
+        ],
+        "note": "Generated from a locked manifest and the declared noise grid; observed = expected * (1 - r_ref). Not linked to site reliability."
+      },
+      "provenance_tags": [
+        "modeled_weather",
+        "synthetic_pv"
+      ],
+      "notes": [
+        "Declared synthetic inverter readings: fog on 14 Jan is mostly a modelled-weather loss, so the residual stays small.",
+        "Weather is modelled archive data, not a rooftop sensor."
+      ]
+    },
+    "delhi-dust": {
+      "preset_id": "delhi-dust",
+      "replay_fixture": "dust-weather",
+      "clock": "2024-06-06T13:00:00+05:30",
+      "site": {
+        "lat": 28.61,
+        "lon": 77.21,
+        "alt_m": 217.0,
+        "tilt_deg": 25.0,
+        "az_north_deg": 180.0,
+        "dc_kwp": 3.0,
+        "ac_kw": 3.0,
+        "mount": "open_rack_glass_polymer",
+        "gamma_c": -0.0047,
+        "inverter_eff": 0.96
+      },
+      "battery": {
+        "capacity_kwh": 5.0,
+        "soc_pct": 60.0,
+        "floor_pct": 20.0,
+        "warn_pct": 30.0,
+        "charge_kw": 2.0,
+        "discharge_kw": 2.0,
+        "eta_charge": 0.95,
+        "eta_discharge": 0.95,
+        "grid_charge_allowed": true
+      },
+      "load": {
+        "base_hour_kwh": [
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.3,
+          0.5,
+          0.4,
+          0.3,
+          0.3,
+          0.4,
+          0.5,
+          0.5,
+          0.4,
+          0.4,
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.7,
+          0.5,
+          0.4,
+          0.3
+        ],
+        "flex": {
+          "kw": 1.5,
+          "duration_h": 1,
+          "earliest_start_hour": 8,
+          "end_by_hour": 17,
+          "baseline_start_hour": 19
+        }
+      },
+      "soil": {
+        "mode": "hsu",
+        "known_clean_at": "2024-06-03T00:00:00+05:30",
+        "rate_per_day": 0.006,
+        "cap": 0.1,
+        "rain_mm": 3.0,
+        "rain_probability_pct": 60.0
+      },
+      "tariff_inr_kwh": 8.0,
+      "wash_cost_inr": 150.0,
+      "telemetry": {
+        "mode": "interval",
+        "provenance": "synthetic_pv",
+        "rows": [
+          {
+            "date": "2024-06-03",
+            "energy_kwh": 14.4,
+            "declared_gap": 0.02,
+            "expected_kwh": 14.7,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-06-04",
+            "energy_kwh": 13.6,
+            "declared_gap": 0.02,
+            "expected_kwh": 13.9,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-06-05",
+            "energy_kwh": 13.1,
+            "declared_gap": 0.02,
+            "expected_kwh": 13.3,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-06-06",
+            "energy_kwh": 14.5,
+            "declared_gap": 0.02,
+            "expected_kwh": 14.8,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-06-07",
+            "energy_kwh": 14.2,
+            "declared_gap": 0.02,
+            "expected_kwh": 14.5,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-06-08",
+            "energy_kwh": 13.8,
+            "declared_gap": 0.03,
+            "expected_kwh": 14.2,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-06-09",
+            "energy_kwh": 14.6,
+            "declared_gap": 0.02,
+            "expected_kwh": 14.9,
+            "provenance": "synthetic_pv"
+          }
+        ]
+      },
+      "healthy_reference": {
+        "synthetic": true,
+        "n": 14,
+        "label": "simulated healthy reference, n=14",
+        "grid": [
+          -0.065,
+          -0.055,
+          -0.045,
+          -0.035,
+          -0.025,
+          -0.015,
+          -0.005,
+          0.005,
+          0.015,
+          0.025,
+          0.035,
+          0.045,
+          0.055,
+          0.065
+        ],
+        "baseline_expected_kwh": 14.3,
+        "rows": [
+          {
+            "day": "healthy-ref-01",
+            "r_ref": -0.065,
+            "expected_kwh": 14.3,
+            "observed_kwh": 15.3
+          },
+          {
+            "day": "healthy-ref-02",
+            "r_ref": -0.055,
+            "expected_kwh": 14.3,
+            "observed_kwh": 15.1
+          },
+          {
+            "day": "healthy-ref-03",
+            "r_ref": -0.045,
+            "expected_kwh": 14.3,
+            "observed_kwh": 15.0
+          },
+          {
+            "day": "healthy-ref-04",
+            "r_ref": -0.035,
+            "expected_kwh": 14.3,
+            "observed_kwh": 14.8
+          },
+          {
+            "day": "healthy-ref-05",
+            "r_ref": -0.025,
+            "expected_kwh": 14.3,
+            "observed_kwh": 14.7
+          },
+          {
+            "day": "healthy-ref-06",
+            "r_ref": -0.015,
+            "expected_kwh": 14.3,
+            "observed_kwh": 14.6
+          },
+          {
+            "day": "healthy-ref-07",
+            "r_ref": -0.005,
+            "expected_kwh": 14.3,
+            "observed_kwh": 14.4
+          },
+          {
+            "day": "healthy-ref-08",
+            "r_ref": 0.005,
+            "expected_kwh": 14.3,
+            "observed_kwh": 14.3
+          },
+          {
+            "day": "healthy-ref-09",
+            "r_ref": 0.015,
+            "expected_kwh": 14.3,
+            "observed_kwh": 14.1
+          },
+          {
+            "day": "healthy-ref-10",
+            "r_ref": 0.025,
+            "expected_kwh": 14.3,
+            "observed_kwh": 14.0
+          },
+          {
+            "day": "healthy-ref-11",
+            "r_ref": 0.035,
+            "expected_kwh": 14.3,
+            "observed_kwh": 13.8
+          },
+          {
+            "day": "healthy-ref-12",
+            "r_ref": 0.045,
+            "expected_kwh": 14.3,
+            "observed_kwh": 13.7
+          },
+          {
+            "day": "healthy-ref-13",
+            "r_ref": 0.055,
+            "expected_kwh": 14.3,
+            "observed_kwh": 13.5
+          },
+          {
+            "day": "healthy-ref-14",
+            "r_ref": 0.065,
+            "expected_kwh": 14.3,
+            "observed_kwh": 13.4
+          }
+        ],
+        "note": "Generated from a locked manifest and the declared noise grid; observed = expected * (1 - r_ref). Not linked to site reliability."
+      },
+      "provenance_tags": [
+        "modeled_weather",
+        "synthetic_pv"
+      ],
+      "notes": [
+        "Declared synthetic readings on the CAMS dust window; HSU needs the PM series and the known-clean anchor.",
+        "Weather is modelled archive data, not a rooftop sensor."
+      ]
+    },
+    "fault-sim": {
+      "preset_id": "fault-sim",
+      "replay_fixture": "fog-weather",
+      "clock": "2024-01-14T13:00:00+05:30",
+      "site": {
+        "lat": 28.61,
+        "lon": 77.21,
+        "alt_m": 217.0,
+        "tilt_deg": 25.0,
+        "az_north_deg": 180.0,
+        "dc_kwp": 3.0,
+        "ac_kw": 3.0,
+        "mount": "open_rack_glass_polymer",
+        "gamma_c": -0.0047,
+        "inverter_eff": 0.96
+      },
+      "battery": {
+        "capacity_kwh": 5.0,
+        "soc_pct": 60.0,
+        "floor_pct": 20.0,
+        "warn_pct": 30.0,
+        "charge_kw": 2.0,
+        "discharge_kw": 2.0,
+        "eta_charge": 0.95,
+        "eta_discharge": 0.95,
+        "grid_charge_allowed": true
+      },
+      "load": {
+        "base_hour_kwh": [
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.3,
+          0.5,
+          0.4,
+          0.3,
+          0.3,
+          0.4,
+          0.5,
+          0.5,
+          0.4,
+          0.4,
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.7,
+          0.5,
+          0.4,
+          0.3
+        ],
+        "flex": {
+          "kw": 1.5,
+          "duration_h": 1,
+          "earliest_start_hour": 8,
+          "end_by_hour": 17,
+          "baseline_start_hour": 19
+        }
+      },
+      "soil": {
+        "mode": "static",
+        "known_clean_at": "2024-01-09T08:00:00+05:30",
+        "rate_per_day": 0.002,
+        "cap": 0.1,
+        "rain_mm": 3.0,
+        "rain_probability_pct": 60.0
+      },
+      "tariff_inr_kwh": 8.0,
+      "wash_cost_inr": 150.0,
+      "telemetry": {
+        "mode": "interval",
+        "provenance": "synthetic_pv",
+        "rows": [
+          {
+            "date": "2024-01-11",
+            "energy_kwh": 10.5,
+            "declared_gap": 0.03,
+            "expected_kwh": 10.8,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-12",
+            "energy_kwh": 6.6,
+            "declared_gap": 0.45,
+            "expected_kwh": 12.0,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-13",
+            "energy_kwh": 5.0,
+            "declared_gap": 0.45,
+            "expected_kwh": 9.1,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-14",
+            "energy_kwh": 11.7,
+            "declared_gap": 0.03,
+            "expected_kwh": 12.1,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-15",
+            "energy_kwh": 12.0,
+            "declared_gap": 0.03,
+            "expected_kwh": 12.4,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-16",
+            "energy_kwh": 11.5,
+            "declared_gap": 0.03,
+            "expected_kwh": 11.8,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-17",
+            "energy_kwh": 13.8,
+            "declared_gap": 0.03,
+            "expected_kwh": 14.2,
+            "provenance": "synthetic_pv"
+          }
+        ]
+      },
+      "healthy_reference": {
+        "synthetic": true,
+        "n": 14,
+        "label": "simulated healthy reference, n=14",
+        "grid": [
+          -0.065,
+          -0.055,
+          -0.045,
+          -0.035,
+          -0.025,
+          -0.015,
+          -0.005,
+          0.005,
+          0.015,
+          0.025,
+          0.035,
+          0.045,
+          0.055,
+          0.065
+        ],
+        "baseline_expected_kwh": 11.8,
+        "rows": [
+          {
+            "day": "healthy-ref-01",
+            "r_ref": -0.065,
+            "expected_kwh": 11.8,
+            "observed_kwh": 12.5
+          },
+          {
+            "day": "healthy-ref-02",
+            "r_ref": -0.055,
+            "expected_kwh": 11.8,
+            "observed_kwh": 12.4
+          },
+          {
+            "day": "healthy-ref-03",
+            "r_ref": -0.045,
+            "expected_kwh": 11.8,
+            "observed_kwh": 12.3
+          },
+          {
+            "day": "healthy-ref-04",
+            "r_ref": -0.035,
+            "expected_kwh": 11.8,
+            "observed_kwh": 12.2
+          },
+          {
+            "day": "healthy-ref-05",
+            "r_ref": -0.025,
+            "expected_kwh": 11.8,
+            "observed_kwh": 12.1
+          },
+          {
+            "day": "healthy-ref-06",
+            "r_ref": -0.015,
+            "expected_kwh": 11.8,
+            "observed_kwh": 12.0
+          },
+          {
+            "day": "healthy-ref-07",
+            "r_ref": -0.005,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.8
+          },
+          {
+            "day": "healthy-ref-08",
+            "r_ref": 0.005,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.7
+          },
+          {
+            "day": "healthy-ref-09",
+            "r_ref": 0.015,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.6
+          },
+          {
+            "day": "healthy-ref-10",
+            "r_ref": 0.025,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.5
+          },
+          {
+            "day": "healthy-ref-11",
+            "r_ref": 0.035,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.4
+          },
+          {
+            "day": "healthy-ref-12",
+            "r_ref": 0.045,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.2
+          },
+          {
+            "day": "healthy-ref-13",
+            "r_ref": 0.055,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.1
+          },
+          {
+            "day": "healthy-ref-14",
+            "r_ref": 0.065,
+            "expected_kwh": 11.8,
+            "observed_kwh": 11.0
+          }
+        ],
+        "note": "Generated from a locked manifest and the declared noise grid; observed = expected * (1 - r_ref). Not linked to site reliability."
+      },
+      "provenance_tags": [
+        "modeled_weather",
+        "synthetic_pv"
+      ],
+      "notes": [
+        "Injected test: two contiguous days at 55% of expected (section 8 fault-sim). Not matched site evidence.",
+        "Weather is modelled archive data, not a rooftop sensor."
+      ]
+    },
+    "clear-control": {
+      "preset_id": "clear-control",
+      "replay_fixture": "fog-weather",
+      "clock": "2024-01-15T13:00:00+05:30",
+      "site": {
+        "lat": 28.61,
+        "lon": 77.21,
+        "alt_m": 217.0,
+        "tilt_deg": 25.0,
+        "az_north_deg": 180.0,
+        "dc_kwp": 3.0,
+        "ac_kw": 3.0,
+        "mount": "open_rack_glass_polymer",
+        "gamma_c": -0.0047,
+        "inverter_eff": 0.96
+      },
+      "battery": {
+        "capacity_kwh": 5.0,
+        "soc_pct": 60.0,
+        "floor_pct": 20.0,
+        "warn_pct": 30.0,
+        "charge_kw": 2.0,
+        "discharge_kw": 2.0,
+        "eta_charge": 0.95,
+        "eta_discharge": 0.95,
+        "grid_charge_allowed": true
+      },
+      "load": {
+        "base_hour_kwh": [
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.3,
+          0.5,
+          0.4,
+          0.3,
+          0.3,
+          0.4,
+          0.5,
+          0.5,
+          0.4,
+          0.4,
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.7,
+          0.5,
+          0.4,
+          0.3
+        ],
+        "flex": {
+          "kw": 1.5,
+          "duration_h": 1,
+          "earliest_start_hour": 8,
+          "end_by_hour": 17,
+          "baseline_start_hour": 19
+        }
+      },
+      "soil": {
+        "mode": "static",
+        "known_clean_at": "2024-01-16T08:00:00+05:30",
+        "rate_per_day": 0.002,
+        "cap": 0.1,
+        "rain_mm": 3.0,
+        "rain_probability_pct": 60.0
+      },
+      "tariff_inr_kwh": 8.0,
+      "wash_cost_inr": 150.0,
+      "telemetry": {
+        "mode": "interval",
+        "provenance": "synthetic_pv",
+        "rows": [
+          {
+            "date": "2024-01-11",
+            "energy_kwh": 10.8,
+            "declared_gap": 0.01,
+            "expected_kwh": 10.9,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-12",
+            "energy_kwh": 12.0,
+            "declared_gap": 0.01,
+            "expected_kwh": 12.1,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-13",
+            "energy_kwh": 9.1,
+            "declared_gap": 0.01,
+            "expected_kwh": 9.2,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-14",
+            "energy_kwh": 12.1,
+            "declared_gap": 0.01,
+            "expected_kwh": 12.2,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-15",
+            "energy_kwh": 12.4,
+            "declared_gap": 0.01,
+            "expected_kwh": 12.5,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-16",
+            "energy_kwh": 11.9,
+            "declared_gap": 0.01,
+            "expected_kwh": 12.0,
+            "provenance": "synthetic_pv"
+          },
+          {
+            "date": "2024-01-17",
+            "energy_kwh": 14.3,
+            "declared_gap": 0.01,
+            "expected_kwh": 14.4,
+            "provenance": "synthetic_pv"
+          }
+        ]
+      },
+      "healthy_reference": {
+        "synthetic": true,
+        "n": 14,
+        "label": "simulated healthy reference, n=14",
+        "grid": [
+          -0.065,
+          -0.055,
+          -0.045,
+          -0.035,
+          -0.025,
+          -0.015,
+          -0.005,
+          0.005,
+          0.015,
+          0.025,
+          0.035,
+          0.045,
+          0.055,
+          0.065
+        ],
+        "baseline_expected_kwh": 11.9,
+        "rows": [
+          {
+            "day": "healthy-ref-01",
+            "r_ref": -0.065,
+            "expected_kwh": 11.9,
+            "observed_kwh": 12.7
+          },
+          {
+            "day": "healthy-ref-02",
+            "r_ref": -0.055,
+            "expected_kwh": 11.9,
+            "observed_kwh": 12.6
+          },
+          {
+            "day": "healthy-ref-03",
+            "r_ref": -0.045,
+            "expected_kwh": 11.9,
+            "observed_kwh": 12.4
+          },
+          {
+            "day": "healthy-ref-04",
+            "r_ref": -0.035,
+            "expected_kwh": 11.9,
+            "observed_kwh": 12.3
+          },
+          {
+            "day": "healthy-ref-05",
+            "r_ref": -0.025,
+            "expected_kwh": 11.9,
+            "observed_kwh": 12.2
+          },
+          {
+            "day": "healthy-ref-06",
+            "r_ref": -0.015,
+            "expected_kwh": 11.9,
+            "observed_kwh": 12.1
+          },
+          {
+            "day": "healthy-ref-07",
+            "r_ref": -0.005,
+            "expected_kwh": 11.9,
+            "observed_kwh": 12.0
+          },
+          {
+            "day": "healthy-ref-08",
+            "r_ref": 0.005,
+            "expected_kwh": 11.9,
+            "observed_kwh": 11.8
+          },
+          {
+            "day": "healthy-ref-09",
+            "r_ref": 0.015,
+            "expected_kwh": 11.9,
+            "observed_kwh": 11.7
+          },
+          {
+            "day": "healthy-ref-10",
+            "r_ref": 0.025,
+            "expected_kwh": 11.9,
+            "observed_kwh": 11.6
+          },
+          {
+            "day": "healthy-ref-11",
+            "r_ref": 0.035,
+            "expected_kwh": 11.9,
+            "observed_kwh": 11.5
+          },
+          {
+            "day": "healthy-ref-12",
+            "r_ref": 0.045,
+            "expected_kwh": 11.9,
+            "observed_kwh": 11.4
+          },
+          {
+            "day": "healthy-ref-13",
+            "r_ref": 0.055,
+            "expected_kwh": 11.9,
+            "observed_kwh": 11.2
+          },
+          {
+            "day": "healthy-ref-14",
+            "r_ref": 0.065,
+            "expected_kwh": 11.9,
+            "observed_kwh": 11.1
+          }
+        ],
+        "note": "Generated from a locked manifest and the declared noise grid; observed = expected * (1 - r_ref). Not linked to site reliability."
+      },
+      "provenance_tags": [
+        "modeled_weather",
+        "synthetic_pv"
+      ],
+      "notes": [
+        "Clean synthetic array (SR=1 after the 16 Jan clean) with a narrow residual; 17 Jan is the clearest day of the window.",
+        "Weather is modelled archive data, not a rooftop sensor."
+      ]
+    }
+  }
+}

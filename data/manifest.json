@@ -1,0 +1,251 @@
+{
+  "v": 1,
+  "schema": "solar-clerk-data-manifest:v1",
+  "contract_version": 1,
+  "engine_rev": "noaa-haurwitz-erbs-sapm-static:v1",
+  "weather_rev": "open-meteo-hourly-right-edge:v1",
+  "generated_utc": "2026-12-17T20:05:47Z",
+  "site": {
+    "lat": 28.61,
+    "lon": 77.21,
+    "alt_m": 217.0,
+    "tilt_deg": 25.0,
+    "az_north_deg": 180.0,
+    "dc_kwp": 3.0,
+    "ac_kw": 3.0,
+    "mount": "open_rack_glass_polymer",
+    "gamma_c": -0.0047,
+    "inverter_eff": 0.96
+  },
+  "reserved_keys": [
+    "v",
+    "schema",
+    "contract_version",
+    "engine_rev",
+    "weather_rev",
+    "generated_utc",
+    "site",
+    "presets",
+    "sources",
+    "reserved_keys"
+  ],
+  "presets": {
+    "delhi-fog": {
+      "replay_fixture": "fog-weather",
+      "clock": "2024-01-14T13:00:00+05:30",
+      "provenance_tags": [
+        "modeled_weather",
+        "synthetic_pv"
+      ]
+    },
+    "delhi-dust": {
+      "replay_fixture": "dust-weather",
+      "clock": "2024-06-06T13:00:00+05:30",
+      "provenance_tags": [
+        "modeled_weather",
+        "synthetic_pv"
+      ]
+    },
+    "fault-sim": {
+      "replay_fixture": "fog-weather",
+      "clock": "2024-01-14T13:00:00+05:30",
+      "provenance_tags": [
+        "modeled_weather",
+        "synthetic_pv"
+      ]
+    },
+    "clear-control": {
+      "replay_fixture": "fog-weather",
+      "clock": "2024-01-15T13:00:00+05:30",
+      "provenance_tags": [
+        "modeled_weather",
+        "synthetic_pv"
+      ]
+    }
+  },
+  "sources": [
+    {
+      "role": "fog-weather",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=28.61&longitude=77.21&start_date=2024-01-11&end_date=2024-01-18&hourly=global_tilted_irradiance%2Cshortwave_radiation%2Ctemperature_2m%2Cwind_speed_10m%2Crain%2Cweather_code&timezone=Asia%2FKolkata&wind_speed_unit=ms&tilt=25&azimuth=0",
+      "how": "fetched",
+      "sha256": "863e39e4bbb6bf42c7d90603b7c19a63e72f41c00ea0092a04e3bfe9e48bd344"
+    },
+    {
+      "role": "dust-weather",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=28.61&longitude=77.21&start_date=2024-06-03&end_date=2024-06-10&hourly=global_tilted_irradiance%2Ctemperature_2m%2Cwind_speed_10m%2Crain%2Cweather_code&timezone=Asia%2FKolkata&wind_speed_unit=ms&tilt=25&azimuth=0",
+      "how": "fetched",
+      "sha256": "6d0eab24297e3807ee9b9f0d2c2b14f60542a9fd56c5feef05887fd15021700f"
+    },
+    {
+      "role": "dust-air-quality",
+      "url": "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=28.61&longitude=77.21&hourly=pm10%2Cpm2_5&start_date=2024-06-03&end_date=2024-06-10&timezone=Asia%2FKolkata",
+      "how": "fetched",
+      "sha256": "694c3f463152feb4cfaa52ff1ee1ddcc6ca14f8bac0fd20354be19bb5b1b9f0f"
+    }
+  ],
+  "fog-weather": {
+    "path": "data/fog-weather.json",
+    "raw_path": "data/raw/fog-weather.json",
+    "provenance": "modeled_weather",
+    "clock": "2024-01-14T13:00:00+05:30",
+    "weather_fetched_at": "2026-12-17T20:05:47Z",
+    "fetched_at_utc": "2026-12-17T20:05:47Z",
+    "sha256": "863e39e4bbb6bf42c7d90603b7c19a63e72f41c00ea0092a04e3bfe9e48bd344",
+    "source_hashes": [
+      "fog-weather.json:863e39e4bbb6bf42c7d90603b7c19a63e72f41c00ea0092a04e3bfe9e48bd344"
+    ],
+    "sources": [
+      {
+        "role": "weather",
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=28.61&longitude=77.21&start_date=2024-01-11&end_date=2024-01-18&hourly=global_tilted_irradiance%2Cshortwave_radiation%2Ctemperature_2m%2Cwind_speed_10m%2Crain%2Cweather_code&timezone=Asia%2FKolkata&wind_speed_unit=ms&tilt=25&azimuth=0",
+        "sha256": "863e39e4bbb6bf42c7d90603b7c19a63e72f41c00ea0092a04e3bfe9e48bd344",
+        "bytes": 9137
+      }
+    ],
+    "coverage": {
+      "start": "2024-01-11T00:00",
+      "end": "2024-01-18T23:00",
+      "hours": 192,
+      "columns": [
+        "global_tilted_irradiance",
+        "rain",
+        "shortwave_radiation",
+        "temperature_2m",
+        "weather_code",
+        "wind_speed_10m"
+      ]
+    },
+    "units": {
+      "time": "iso8601",
+      "global_tilted_irradiance": "W/m²",
+      "shortwave_radiation": "W/m²",
+      "temperature_2m": "°C",
+      "wind_speed_10m": "m/s",
+      "rain": "mm",
+      "weather_code": "wmo code"
+    },
+    "location": {
+      "lat": 28.576448,
+      "lon": 77.18678,
+      "requested": {
+        "lat": 28.61,
+        "lon": 77.21
+      },
+      "elevation_m": 217.0,
+      "precision": "requested site coordinates; provider grid is not a rooftop"
+    },
+    "provider": {
+      "name": "Open-Meteo",
+      "archive": "https://open-meteo.com/en/docs/historical-weather-api",
+      "air_quality": "https://open-meteo.com/en/docs/air-quality-api",
+      "credit": "Weather and CAMS air-quality series served by Open-Meteo; attribution and the provider's licence terms apply.",
+      "licence": "https://open-meteo.com/en/license"
+    },
+    "notes": [
+      "Delhi 11-18 Jan 2024 archive, unmodified provider payload.",
+      "14 Jan is the documented low-visibility day; the archived GTI is modelled.",
+      "Three presets replay this payload: delhi-fog, fault-sim, clear-control."
+    ],
+    "healthy_ref_residual": [
+      -0.065,
+      -0.055,
+      -0.045,
+      -0.035,
+      -0.025,
+      -0.015,
+      -0.005,
+      0.005,
+      0.015,
+      0.025,
+      0.035,
+      0.045,
+      0.055,
+      0.065
+    ]
+  },
+  "dust-weather": {
+    "path": "data/dust-weather.json",
+    "raw_path": "data/raw/dust-weather.json",
+    "provenance": "modeled_weather",
+    "clock": "2024-06-06T13:00:00+05:30",
+    "weather_fetched_at": "2026-12-17T20:05:47Z",
+    "fetched_at_utc": "2026-12-17T20:05:47Z",
+    "sha256": "dbb6db0c92e75e12100fa7febedaefc58ed5889642e4b47cd61e66fbb83d3528",
+    "source_hashes": [
+      "dust-weather.json:6d0eab24297e3807ee9b9f0d2c2b14f60542a9fd56c5feef05887fd15021700f",
+      "dust-air-quality.json:694c3f463152feb4cfaa52ff1ee1ddcc6ca14f8bac0fd20354be19bb5b1b9f0f"
+    ],
+    "sources": [
+      {
+        "role": "weather",
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=28.61&longitude=77.21&start_date=2024-06-03&end_date=2024-06-10&hourly=global_tilted_irradiance%2Ctemperature_2m%2Cwind_speed_10m%2Crain%2Cweather_code&timezone=Asia%2FKolkata&wind_speed_unit=ms&tilt=25&azimuth=0",
+        "sha256": "6d0eab24297e3807ee9b9f0d2c2b14f60542a9fd56c5feef05887fd15021700f",
+        "bytes": 8337
+      },
+      {
+        "role": "air_quality",
+        "url": "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=28.61&longitude=77.21&hourly=pm10%2Cpm2_5&start_date=2024-06-03&end_date=2024-06-10&timezone=Asia%2FKolkata",
+        "sha256": "694c3f463152feb4cfaa52ff1ee1ddcc6ca14f8bac0fd20354be19bb5b1b9f0f",
+        "bytes": 6057
+      }
+    ],
+    "coverage": {
+      "start": "2024-06-03T00:00",
+      "end": "2024-06-10T23:00",
+      "hours": 192,
+      "columns": [
+        "global_tilted_irradiance",
+        "rain",
+        "temperature_2m",
+        "weather_code",
+        "wind_speed_10m"
+      ]
+    },
+    "units": {
+      "time": "iso8601",
+      "global_tilted_irradiance": "W/m²",
+      "temperature_2m": "°C",
+      "wind_speed_10m": "m/s",
+      "rain": "mm",
+      "weather_code": "wmo code"
+    },
+    "location": {
+      "lat": 28.576448,
+      "lon": 77.18678,
+      "requested": {
+        "lat": 28.61,
+        "lon": 77.21
+      },
+      "elevation_m": 217.0,
+      "precision": "requested site coordinates; provider grid is not a rooftop"
+    },
+    "provider": {
+      "name": "Open-Meteo",
+      "archive": "https://open-meteo.com/en/docs/historical-weather-api",
+      "air_quality": "https://open-meteo.com/en/docs/air-quality-api",
+      "credit": "Weather and CAMS air-quality series served by Open-Meteo; attribution and the provider's licence terms apply.",
+      "licence": "https://open-meteo.com/en/license"
+    },
+    "notes": [
+      "Delhi 3-10 Jun 2024 archive joined with the CAMS PM10/PM2.5 series.",
+      "PM is modelled (CAMS), not a roof dust sensor; a dry-season stress case.",
+      "The original provider responses are pinned under data/raw/."
+    ],
+    "healthy_ref_residual": [
+      -0.065,
+      -0.055,
+      -0.045,
+      -0.035,
+      -0.025,
+      -0.015,
+      -0.005,
+      0.005,
+      0.015,
+      0.025,
+      0.035,
+      0.045,
+      0.055,
+      0.065
+    ]
+  }
+}
