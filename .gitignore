@@ -1,0 +1,25 @@
+# Secrets, local env & AWS deploy outputs (NEVER commit)
+.env
+.env.*
+*.pem
+*.key
+*credentials*
+deploy-out/
+runtime.local.json
+*.zip
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Frontend build & dependencies
+web/node_modules/
+web/dist/
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
