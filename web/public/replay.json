@@ -1,0 +1,819 @@
+{
+  "v": 1,
+  "run_id": "run_f33e342312d3",
+  "model_rev": "noaa-haurwitz-erbs-sapm-static:v1",
+  "as_of": "2024-01-14T13:00:00+05:30",
+  "source": {
+    "weather": "replay",
+    "telemetry": "simulated",
+    "weather_fetched_at": "2026-12-18T01:35:47+05:30",
+    "urls": [
+      "https://archive-api.open-meteo.com/v1/archive?latitude=28.61&longitude=77.21&start_date=2024-01-11&end_date=2024-01-18&hourly=global_tilted_irradiance%2Cshortwave_radiation%2Ctemperature_2m%2Cwind_speed_10m%2Crain%2Cweather_code&timezone=Asia%2FKolkata&wind_speed_unit=ms&tilt=25&azimuth=0"
+    ],
+    "clock": "2024-01-14T13:00:00+05:30"
+  },
+  "history_days": [
+    {
+      "date": "2024-01-11",
+      "obs_kwh": 10.5,
+      "clear_kwh": 15.911631966636671,
+      "wx25_kwh": 11.022911999999996,
+      "wx_temp_kwh": 10.888029340066637,
+      "expected_kwh": 10.85173590893308,
+      "residual_kwh": 0.3517359089330796,
+      "residual_fraction": 0.03241287033566057,
+      "healthy_tail": 0.3333333333333333,
+      "reference_n": 14
+    },
+    {
+      "date": "2024-01-12",
+      "obs_kwh": 11.6,
+      "clear_kwh": 15.96156954269705,
+      "wx25_kwh": 12.389471999999998,
+      "wx_temp_kwh": 12.078803319296851,
+      "expected_kwh": 12.014383034927269,
+      "residual_kwh": 0.414383034927269,
+      "residual_fraction": 0.034490579642966875,
+      "healthy_tail": 0.3333333333333333,
+      "reference_n": 14
+    },
+    {
+      "date": "2024-01-13",
+      "obs_kwh": 8.9,
+      "clear_kwh": 16.013649456270723,
+      "wx25_kwh": 9.358847999999998,
+      "wx_temp_kwh": 9.225319209637624,
+      "expected_kwh": 9.157666868766947,
+      "residual_kwh": 0.2576668687669468,
+      "residual_fraction": 0.028136737496506123,
+      "healthy_tail": 0.3333333333333333,
+      "reference_n": 14
+    }
+  ],
+  "forecast": [
+    {
+      "end": "2024-01-14T14:00:00+05:30",
+      "nominal_kwh": 1.9392750484679226,
+      "low_kwh": 1.4906237453257067,
+      "soc_pct": 87.346226,
+      "low_soc_pct": 78.821851,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-14T15:00:00+05:30",
+      "nominal_kwh": 1.5553157640856488,
+      "low_kwh": 1.1888890833856771,
+      "soc_pct": 100.0,
+      "low_soc_pct": 93.810744,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-14T16:00:00+05:30",
+      "nominal_kwh": 1.0068838515363423,
+      "low_kwh": 0.7639761434266927,
+      "soc_pct": 100.0,
+      "low_soc_pct": 100.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-14T17:00:00+05:30",
+      "nominal_kwh": 0.370094682532413,
+      "low_kwh": 0.27866745917291974,
+      "soc_pct": 97.265151,
+      "low_soc_pct": 95.340368,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-14T18:00:00+05:30",
+      "nominal_kwh": 0.003019754528982736,
+      "low_kwh": 0.00226488376630279,
+      "soc_pct": 84.697146,
+      "low_soc_pct": 82.75647,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-14T19:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 69.960304,
+      "low_soc_pct": 68.019628,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-14T20:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 53.118199,
+      "low_soc_pct": 51.177523,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-14T21:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 38.381357,
+      "low_soc_pct": 36.440681,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-14T22:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 27.855041,
+      "low_soc_pct": 25.914365,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-14T23:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T00:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T01:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T02:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T03:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T04:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T05:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T06:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T07:00:00+05:30",
+      "nominal_kwh": 0.003108833683350217,
+      "low_kwh": 0.002331692681259498,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T08:00:00+05:30",
+      "nominal_kwh": 0.14268543700941813,
+      "low_kwh": 0.10715913458967269,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T09:00:00+05:30",
+      "nominal_kwh": 0.45486142915875033,
+      "low_kwh": 0.34265742252679704,
+      "soc_pct": 21.042367,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T10:00:00+05:30",
+      "nominal_kwh": 0.8823670663905705,
+      "low_kwh": 0.6677421268025084,
+      "soc_pct": 32.107341,
+      "low_soc_pct": 26.9871,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T11:00:00+05:30",
+      "nominal_kwh": 1.6851427739895535,
+      "low_kwh": 1.2881913731941237,
+      "soc_pct": 58.425054,
+      "low_soc_pct": 45.762736,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T12:00:00+05:30",
+      "nominal_kwh": 2.0952575133758375,
+      "low_kwh": 1.6120580050551585,
+      "soc_pct": 90.634947,
+      "low_soc_pct": 68.791839,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T13:00:00+05:30",
+      "nominal_kwh": 2.152388398754333,
+      "low_kwh": 1.6583704523743124,
+      "soc_pct": 100.0,
+      "low_soc_pct": 90.800877,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T14:00:00+05:30",
+      "nominal_kwh": 1.9813421340862847,
+      "low_kwh": 1.5227618782282226,
+      "soc_pct": 100.0,
+      "low_soc_pct": 100.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T15:00:00+05:30",
+      "nominal_kwh": 1.5840642339759001,
+      "low_kwh": 1.2104309314270687,
+      "soc_pct": 100.0,
+      "low_soc_pct": 100.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T16:00:00+05:30",
+      "nominal_kwh": 1.0237259308128381,
+      "low_kwh": 0.7767273299415965,
+      "soc_pct": 100.0,
+      "low_soc_pct": 100.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T17:00:00+05:30",
+      "nominal_kwh": 0.3801672968473726,
+      "low_kwh": 0.2862623351516471,
+      "soc_pct": 97.477206,
+      "low_soc_pct": 95.50026,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T18:00:00+05:30",
+      "nominal_kwh": 0.005748346704097943,
+      "low_kwh": 0.004311508910117593,
+      "soc_pct": 84.966645,
+      "low_soc_pct": 82.959449,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T19:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 70.229803,
+      "low_soc_pct": 68.222607,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T20:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 53.387698,
+      "low_soc_pct": 51.380502,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T21:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 38.650856,
+      "low_soc_pct": 36.64366,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T22:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 28.12454,
+      "low_soc_pct": 26.117344,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-15T23:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T00:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T01:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T02:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T03:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T04:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T05:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T06:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T07:00:00+05:30",
+      "nominal_kwh": 0.0031201779020541658,
+      "low_kwh": 0.0023402086324054677,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T08:00:00+05:30",
+      "nominal_kwh": 0.16368105247553322,
+      "low_kwh": 0.12296969031123742,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T09:00:00+05:30",
+      "nominal_kwh": 0.459368372083816,
+      "low_kwh": 0.34623412021902156,
+      "soc_pct": 21.127999,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T10:00:00+05:30",
+      "nominal_kwh": 0.8644472421728903,
+      "low_kwh": 0.6547453528347509,
+      "soc_pct": 31.852497,
+      "low_soc_pct": 26.740162,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T11:00:00+05:30",
+      "nominal_kwh": 1.3762353484634227,
+      "low_kwh": 1.0496781444169252,
+      "soc_pct": 52.300968,
+      "low_soc_pct": 40.984046,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T12:00:00+05:30",
+      "nominal_kwh": 1.91661504201406,
+      "low_kwh": 1.4741518756860337,
+      "soc_pct": 81.116654,
+      "low_soc_pct": 61.392932,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T13:00:00+05:30",
+      "nominal_kwh": 2.142721097544101,
+      "low_kwh": 1.6552632813576194,
+      "soc_pct": 100.0,
+      "low_soc_pct": 83.342934,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T14:00:00+05:30",
+      "nominal_kwh": 1.9562391908501233,
+      "low_kwh": 1.506918915379757,
+      "soc_pct": 100.0,
+      "low_soc_pct": 100.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T15:00:00+05:30",
+      "nominal_kwh": 1.5720788029374868,
+      "low_kwh": 1.2033486120304615,
+      "soc_pct": 100.0,
+      "low_soc_pct": 100.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T16:00:00+05:30",
+      "nominal_kwh": 1.0237798683474377,
+      "low_kwh": 0.7773823728829338,
+      "soc_pct": 100.0,
+      "low_soc_pct": 100.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T17:00:00+05:30",
+      "nominal_kwh": 0.38214131520158334,
+      "low_kwh": 0.2877906669196406,
+      "soc_pct": 97.518765,
+      "low_soc_pct": 95.532435,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T18:00:00+05:30",
+      "nominal_kwh": 0.005745821438065242,
+      "low_kwh": 0.0043096112510991975,
+      "soc_pct": 85.00815,
+      "low_soc_pct": 82.991585,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T19:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 70.271308,
+      "low_soc_pct": 68.254743,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T20:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 53.429203,
+      "low_soc_pct": 51.412637,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T21:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 38.692361,
+      "low_soc_pct": 36.675795,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T22:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 28.166045,
+      "low_soc_pct": 26.14948,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-16T23:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T00:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T01:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T02:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T03:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T04:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T05:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T06:00:00+05:30",
+      "nominal_kwh": 0.0,
+      "low_kwh": 0.0,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T07:00:00+05:30",
+      "nominal_kwh": 0.003128927498086016,
+      "low_kwh": 0.0023467627957983843,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T08:00:00+05:30",
+      "nominal_kwh": 0.3836272629629703,
+      "low_kwh": 0.28877400457760827,
+      "soc_pct": 20.0,
+      "low_soc_pct": 20.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T09:00:00+05:30",
+      "nominal_kwh": 1.0750679329586614,
+      "low_kwh": 0.8154735828517473,
+      "soc_pct": 32.826291,
+      "low_soc_pct": 27.893998,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T10:00:00+05:30",
+      "nominal_kwh": 1.624786132755185,
+      "low_kwh": 1.2415464684872912,
+      "soc_pct": 57.997227,
+      "low_soc_pct": 45.783381,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T11:00:00+05:30",
+      "nominal_kwh": 1.9776992447208412,
+      "low_kwh": 1.5186315229148486,
+      "soc_pct": 89.873513,
+      "low_soc_pct": 68.93738,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T12:00:00+05:30",
+      "nominal_kwh": 2.1609246445121513,
+      "low_kwh": 1.6645609918896476,
+      "soc_pct": 100.0,
+      "low_soc_pct": 92.964039,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    },
+    {
+      "end": "2024-01-17T13:00:00+05:30",
+      "nominal_kwh": 2.149234297057455,
+      "low_kwh": 1.6561487450010686,
+      "soc_pct": 100.0,
+      "low_soc_pct": 100.0,
+      "visibility_m": null,
+      "rain_mm": 0.0,
+      "rain_probability_pct": null
+    }
+  ],
+  "backup": {
+    "from": "2024-01-14T18:00:00+05:30",
+    "until": "2024-01-15T06:00:00+05:30",
+    "target_pct": null,
+    "reachable": false,
+    "grid_kwh": null,
+    "grid_inr": null,
+    "unmet_low_kwh": 0.7999999999999996,
+    "reserve_cross_at": "2024-01-15T00:00:00+05:30"
+  },
+  "wash": {
+    "wash_at": "2024-01-15T08:00:00+05:30",
+    "effective_rain_at": null,
+    "gain_kwh": 0.40778850494653796,
+    "valued_kwh": 0.017826237631801432,
+    "net_inr": -149.8573900989456,
+    "no_rain_net_inr": -149.8573900989456,
+    "break_even_inr": 0.14260990105441146
+  },
+  "shift": {
+    "start": "2024-01-15T11:00:00+05:30",
+    "end": "2024-01-15T12:00:00+05:30",
+    "direct_kwh": 1.5,
+    "grid_savings_inr": 11.999999999999998,
+    "upper_bound_inr": 12.0
+  },
+  "action": {
+    "code": "LOAD_REDUCE",
+    "severity": "urgent"
+  },
+  "brief": {
+    "en": "Observed output is close to the expected value. Reduce the load: tonight's demand cannot be met even with a full battery. Replay data from a pinned snapshot, not a live forecast.",
+    "hi": "वास्तविक उत्पादन अपेक्षित मान के करीब है। लोड कम करें: पूरी बैटरी के साथ भी आज रात की मांग पूरी नहीं हो सकती। यह पिन किए गए स्नैपशॉट का रीप्ले डेटा है, लाइव पूर्वानुमान नहीं।",
+    "style": "fixed"
+  },
+  "evidence": {
+    "status": "disabled",
+    "record_id": null
+  },
+  "warnings": [
+    "REPLAY",
+    "SIMULATED_TELEMETRY",
+    "SOILING_STATIC"
+  ]
+}

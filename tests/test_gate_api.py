@@ -1,0 +1,789 @@
+# Solar_Clerk/tests/test_gate_api.py
+# python -m pytest tests/test_gate_api.py -q
+"""Gate, store, worker and HTTP route tests for Solar Clerk (ROADMAP.md 3, 5, 8).
+
+Run from the repository root:
+    python -m pytest tests/test_gate_api.py -q
+Also runs with no pytest installed:
+    python tests/test_gate_api.py
+
+Every case here is a section 8 edge case or a section 5 rule. Nothing reaches AWS
+or the network: the store uses its file backend in a temporary directory, the gate
+is driven by an injected model response, and the API's archive fetch is replaced.
+The preset routes read the real pinned ``data/`` fixtures, so a preset regression
+shows up here rather than in the demo.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import sys
+import tempfile
+import uuid
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from backend import ai_gate, api, import_worker, store as store_module, weather
+from backend.contract import IMPORT_MAX_BYTES
+from backend.store import Store, StoreError
+
+IST = timezone(timedelta(hours=5, minutes=30))
+TODAY = date(2026, 12, 18)
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 40
+PNG_B64 = base64.b64encode(PNG).decode("ascii")
+
+SITE = {"lat": 28.61, "lon": 77.21, "alt_m": 217, "tilt_deg": 25, "az_north_deg": 180,
+        "dc_kwp": 3, "ac_kw": 3, "mount": "open_rack_glass_polymer",
+        "gamma_c": -0.0047, "inverter_eff": 0.96}
+BATTERY = {"capacity_kwh": 5, "soc_pct": 60, "floor_pct": 20, "warn_pct": 30,
+           "charge_kw": 2, "discharge_kw": 2, "eta_charge": 0.95,
+           "eta_discharge": 0.95, "grid_charge_allowed": True}
+LOAD = {"base_hour_kwh": [0.2] * 24, "flex": None}
+SOIL = {"mode": "static", "known_clean_at": "2024-01-09T08:00:00+05:30",
+        "rate_per_day": 0.002, "cap": 0.1, "rain_mm": 3, "rain_probability_pct": 60}
+TABLE = {"kind": "table", "unit": "kWh", "meter": "ac_generation", "mode": "interval",
+         "header_text": "Daily AC Generation (kWh)",
+         "rows": [{"date": "2026-12-10", "value": "12.4",
+                   "source_text": "2026-12-10 12.4"},
+                  {"date": "2026-12-11", "value": "11.9",
+                   "source_text": "2026-12-11 11.9"}]}
+LEDGER = {
+    "as_of": "2024-01-14T13:00:00+05:30",
+    "source": {"weather": "replay", "telemetry": "simulated"},
+    "history_days": [{"date": "2024-01-13", "residual_kwh": 1.2,
+                      "residual_fraction": 0.13, "reference_n": 14}],
+    "backup": {"from": "2024-01-14T18:00:00+05:30",
+               "until": "2024-01-15T06:00:00+05:30", "target_pct": 82},
+    "wash": {"wash_at": "2024-01-15T08:00:00+05:30", "net_inr": -145.2},
+    "shift": {"start": "2024-01-15T12:00:00+05:30", "end": "2024-01-15T13:00:00+05:30"},
+    "action": {"code": "PRECHARGE_ADVISED", "severity": "watch"},
+    "tariff_inr_kwh": 8.0,
+    "warnings": ["REPLAY", "SIMULATED_TELEMETRY"],
+}
+
+
+class _Caught:
+    value = None
+
+
+@contextmanager
+def raises(error_type):
+    """Minimal ``pytest.raises`` stand-in so this file runs without pytest."""
+    caught = _Caught()
+    try:
+        yield caught
+    except error_type as error:
+        caught.value = error
+        return
+    raise AssertionError(f"expected {error_type.__name__}")
+
+
+@contextmanager
+def local_store():
+    """File backend in a temporary directory, with the AWS paths switched off."""
+    names = ("STORE_LOCAL_DIR", "STORE_BACKEND", "WORKFLOW_ENABLED", "AI_ENABLED",
+             "EVIDENCE_ENABLED")
+    saved = {name: os.environ.get(name) for name in names}
+    with tempfile.TemporaryDirectory() as directory:
+        os.environ.update({"STORE_LOCAL_DIR": directory, "STORE_BACKEND": "file"})
+        for name in ("WORKFLOW_ENABLED", "AI_ENABLED"):
+            os.environ.pop(name, None)
+        os.environ.pop("EVIDENCE_ENABLED", None)
+        try:
+            yield directory
+        finally:
+            for name, value in saved.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+
+
+@contextmanager
+def offline():
+    """Replace the two network readers with a refusal, as on a blocked laptop."""
+    originals = (weather.fetch_archive, weather.fetch_forecast)
+
+    def refuse(*args, **kwargs):
+        raise weather.WeatherError("UNAVAILABLE", "offline")
+
+    weather.fetch_archive, weather.fetch_forecast = refuse, refuse
+    try:
+        yield
+    finally:
+        weather.fetch_archive, weather.fetch_forecast = originals
+
+
+def call(method, path, body=None, session=None, key=None) -> dict:
+    """One request through the Lambda handler, as API Gateway would deliver it."""
+    headers = {}
+    if session is not None:
+        headers["X-Solar-Session"] = session
+    if key is not None:
+        headers["Idempotency-Key"] = key
+    event = {"requestContext": {"http": {"method": method, "path": path}},
+             "rawPath": path, "headers": headers,
+             "body": None if body is None else json.dumps(body)}
+    return api.handler(event, None)
+
+
+def payload(response) -> dict:
+    return json.loads(response["body"])
+
+
+def preset(preset_id, **extra) -> dict:
+    body = {"v": 1, "source": {"kind": "preset", "preset_id": preset_id},
+            "save_evidence": False, "tariff_inr_kwh": None}
+    body.update(extra)
+    return body
+
+
+def csv_body(rows, **extra) -> dict:
+    body = {"v": 1, "source": {"kind": "csv", "rows": rows}, "site": SITE,
+            "battery": BATTERY, "load": LOAD, "soil": SOIL, "tariff_inr_kwh": 8,
+            "wash_cost_inr": 150, "save_evidence": False}
+    body.update(extra)
+    return body
+
+
+def gated(mutate, dc=3.0, ac=3.0):
+    candidate = json.loads(json.dumps(TABLE))
+    mutate(candidate)
+    return ai_gate.gate_candidate(candidate, dc_kwp=dc, ac_kw=ac, today=TODAY)
+
+
+def refused(callable_, reason):
+    with raises(ai_gate.GateError) as caught:
+        callable_()
+    return caught.value.reason == reason
+
+
+def fake_model(text, stop="end_turn"):
+    return lambda prompt, max_tokens, schema=None: {
+        "stopReason": stop,
+        "output": {"message": {"content": [{"text": text}]}},
+    }
+
+
+# --------------------------------------------------------------------------- #
+# ai_gate: extraction gate and refusal rules
+# --------------------------------------------------------------------------- #
+
+
+def test_gate_reads_magic_bytes_not_the_declared_type():
+    assert ai_gate.validate_image(PNG, "image/png") == "image/png"
+    assert ai_gate.validate_image(JPEG, "image/jpeg") == "image/jpeg"
+    assert refused(lambda: ai_gate.validate_image(PNG, "image/jpeg"), "INVALID_SCHEMA")
+    assert refused(lambda: ai_gate.validate_image(b"GIF89a" + PNG, None), "INVALID_SCHEMA")
+    assert refused(lambda: ai_gate.validate_image(b"", "image/png"), "INVALID_SCHEMA")
+
+
+def test_gate_refuses_an_image_over_one_mebibyte():
+    oversized = PNG + b"\x00" * IMPORT_MAX_BYTES
+    assert refused(lambda: ai_gate.validate_image(oversized, "image/png"),
+                   "INVALID_SCHEMA")
+
+
+def test_gate_refuses_a_bar_chart_and_a_non_table():
+    assert refused(lambda: gated(lambda c: c.update(kind="bar_chart", rows=[])),
+                   "NOT_TABLE")
+    assert refused(lambda: gated(lambda c: c.update(kind="unreadable", rows=[])),
+                   "NOT_TABLE")
+    assert refused(lambda: gated(lambda c: c.update(kind="table", rows=[])),
+                   "INVALID_SCHEMA")
+
+
+def test_gate_refuses_kw_wh_export_and_unclear_headers():
+    for header in ("Daily AC Generation (kW)", "Daily AC Generation (Wh)",
+                   "Grid export (kWh)", "Load consumption (kWh)",
+                   "Daily Generation", "DC Generation (kWh)"):
+        assert refused(lambda h=header: gated(lambda c: c.update(header_text=h)),
+                       "UNIT_OR_METER"), header
+    assert ai_gate.check_header("Daily AC Generation (kWh)") == "Daily AC Generation (kWh)"
+
+
+def test_gate_refuses_bad_dates_and_a_broken_source_text():
+    assert refused(lambda: gated(lambda c: c["rows"][1].update(
+        date="2026-12-18", source_text="2026-12-18 11.9")), "DATE_OR_ORDER")
+    assert refused(lambda: gated(lambda c: c["rows"].reverse()), "DATE_OR_ORDER")
+    assert refused(lambda: gated(lambda c: c["rows"][0].update(
+        date="2026-02-30", source_text="2026-02-30 12.4")), "DATE_OR_ORDER")
+    assert refused(lambda: gated(lambda c: c["rows"][0].update(
+        date="10/12/2026", source_text="10/12/2026 12.4")), "DATE_OR_ORDER")
+    assert refused(lambda: gated(lambda c: c["rows"][0].update(
+        source_text="2026-12-10 12.9")), "INVALID_SCHEMA")
+    assert refused(lambda: gated(lambda c: c["rows"][0].update(value="12.4000",
+                                                               source_text="2026-12-10 12.4000")),
+                   "INVALID_SCHEMA")
+
+
+def test_gate_refuses_a_counter_reset_and_a_cumulative_gap():
+    cumulative = {"kind": "table", "unit": "kWh", "meter": "ac_generation",
+                  "mode": "cumulative", "header_text": "AC Generation meter (kWh)",
+                  "rows": [{"date": "2026-12-08", "value": "100.0",
+                            "source_text": "2026-12-08 100.0"},
+                           {"date": "2026-12-09", "value": "110.0",
+                            "source_text": "2026-12-09 110.0"},
+                           {"date": "2026-12-10", "value": "121.5",
+                            "source_text": "2026-12-10 121.5"}]}
+    ready = ai_gate.gate_candidate(cumulative, dc_kwp=3.0, ac_kw=3.0, today=TODAY)
+    assert [row["energy_kwh"] for row in ready.rows] == [10.0, 11.5]
+
+    reset = json.loads(json.dumps(cumulative))
+    reset["rows"][2].update(value="105.0", source_text="2026-12-10 105.0")
+    assert refused(lambda: ai_gate.gate_candidate(reset, dc_kwp=3.0, ac_kw=3.0,
+                                                  today=TODAY), "COUNTER_RESET")
+    gap = json.loads(json.dumps(cumulative))
+    gap["rows"][2].update(date="2026-12-12", source_text="2026-12-12 121.5")
+    assert refused(lambda: ai_gate.gate_candidate(gap, dc_kwp=3.0, ac_kw=3.0,
+                                                  today=TODAY), "DATE_OR_ORDER")
+
+
+def test_gate_physical_cap_and_the_sanity_flag():
+    # 24 x AC kW is physically impossible; 12 x DC kWp only asks a human to look.
+    assert refused(lambda: gated(lambda c: c["rows"][0].update(
+        value="73.0", source_text="2026-12-10 73.0")), "PHYSICAL_BOUND")
+    flagged = gated(lambda c: c["rows"][0].update(value="40.0",
+                                                  source_text="2026-12-10 40.0"))
+    assert flagged.status == ai_gate.REVIEW_REQUIRED
+    assert flagged.flags == ("MANUAL_CHECK:2026-12-10",)
+    assert ai_gate.manual_flag_dates([{"date": "2026-12-10", "energy_kwh": 40.0}],
+                                     3.0) == ("2026-12-10",)
+    assert ai_gate.confirm_manual(flagged, accepted=True).status == ai_gate.REVIEW_REQUIRED
+    assert ai_gate.confirm_manual(flagged, accepted=False).reason == "MANUAL_CHECK"
+    assert refused(lambda: gated(lambda c: c.update(rows=[{"date": f"2026-12-{d:02d}",
+                                                           "value": "1.0",
+                                                           "source_text": f"2026-12-{d:02d} 1.0"}
+                                                          for d in range(1, 16)])),
+                   "INVALID_SCHEMA")
+
+
+def test_gate_rejects_a_truncated_or_prose_model_answer():
+    assert refused(lambda: ai_gate.parse_candidate("```json\n{}\n```"), "INVALID_SCHEMA")
+    assert refused(lambda: ai_gate.parse_candidate(
+        '{"kind":"table","kind":"table","unit":"kWh","meter":"ac_generation",'
+        '"mode":"interval","header_text":"x","rows":[]}'), "INVALID_SCHEMA")
+    truncated = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0, backend="nova",
+                               today=TODAY, invoke=fake_model(json.dumps(TABLE),
+                                                              stop="max_tokens"))
+    assert truncated.status == ai_gate.REFUSED
+    assert truncated.reason == "AI_UNAVAILABLE"
+    prose = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0, backend="nova",
+                            today=TODAY, invoke=fake_model("Here is the table: 12.4 kWh"))
+    assert prose.reason == "INVALID_SCHEMA"
+    good = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0, backend="nova",
+                           today=TODAY, invoke=fake_model(json.dumps(TABLE)))
+    assert good.status == ai_gate.REVIEW_REQUIRED and good.reason is None
+
+
+def test_gate_template_mode_refuses_without_calling_a_model():
+    os.environ.pop("AI_ENABLED", None)
+    assert ai_gate.resolve_backend() == "template"
+    result = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0,
+                             backend="template", today=TODAY)
+    assert result.status == ai_gate.REFUSED and result.reason == "AI_UNAVAILABLE"
+
+
+def test_brief_accepts_only_allowlisted_ids_in_both_languages():
+    fixed = ai_gate.build_brief(LEDGER, backend="template")
+    assert fixed.style == "fixed" and fixed.en and fixed.hi
+    assert "82%" in fixed.en and "82%" in fixed.hi
+    picked = ai_gate.build_brief(LEDGER, backend="nova", invoke=fake_model(
+        '{"opener":"OBSERVED_GAP","action":"PRECHARGE_ADVISED","caveat":"SCENARIO_ONLY"}'))
+    assert picked.style == "nova_ids" and "82%" in picked.en
+    for answer in ('{"opener":"OBSERVED_GAP","action":"WASH_QUOTE","caveat":"SCENARIO_ONLY"}',
+                   '{"opener":"OBSERVED_GAP","action":"PRECHARGE_ADVISED","caveat":"MADE_UP"}',
+                   '{"opener":"OBSERVED_GAP","action":"PRECHARGE_ADVISED"}',
+                   "not json",
+                   '{"opener":"OBSERVED_GAP","action":"PRECHARGE_ADVISED","caveat":"SCENARIO_ONLY","extra":1}'):
+        fallback = ai_gate.build_brief(LEDGER, backend="nova", invoke=fake_model(answer))
+        assert fallback.style == "fixed", answer
+        assert fallback.ids["action"] == "PRECHARGE_ADVISED"
+    truncated = ai_gate.build_brief(LEDGER, backend="nova", invoke=fake_model(
+        '{"opener":"OBSERVED_GAP","action":"PRECHARGE_ADVISED","caveat":"SCENARIO_ONLY"}',
+        stop="max_tokens"))
+    assert truncated.style == "fixed"
+
+
+# --------------------------------------------------------------------------- #
+# store.py file backend: sessions, append-once, TTL, quotas
+# --------------------------------------------------------------------------- #
+
+
+def test_store_evidence_appends_once_per_session():
+    with tempfile.TemporaryDirectory() as directory:
+        store = Store("file", local_dir=directory)
+        session, other, key = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+        first = store.append_evidence(session, key, dict(LEDGER, run_id="run_01"))
+        again = store.append_evidence(session, key, dict(LEDGER, run_id="run_02"))
+        assert first["created"] is True and again["created"] is False
+        assert again["run_id"] == "run_01"
+        assert again["record_id"] == first["record_id"]
+        assert [item["record_id"] for item in store.list_evidence(session)] == [
+            first["record_id"]]
+        assert store.list_evidence(other) == []
+        assert set(store.list_evidence(session)[0]) == set(store_module.EVIDENCE_FIELDS)
+
+
+def test_store_evidence_expires_and_hides_old_receipts():
+    with tempfile.TemporaryDirectory() as directory:
+        session, key = str(uuid.uuid4()), str(uuid.uuid4())
+        Store("file", local_dir=directory).append_evidence(session, key, LEDGER,
+                                                           ttl_s=1)
+        later = Store("file", local_dir=directory,
+                      clock=lambda: datetime.now(timezone.utc) + timedelta(seconds=5))
+        assert later.list_evidence(session) == []
+
+
+def test_store_import_is_session_scoped():
+    with tempfile.TemporaryDirectory() as directory:
+        store = Store("file", local_dir=directory)
+        session, other = str(uuid.uuid4()), str(uuid.uuid4())
+        import_id = "imp_" + str(uuid.uuid4())
+        created = store.create_import(session, import_id, object_key="",
+                                      mime="image/png", byte_size=len(PNG))
+        assert created == {"created": True, "import_id": import_id, "status": "PENDING"}
+        again = store.create_import(session, import_id, object_key="", mime="image/png",
+                                    byte_size=len(PNG))
+        assert again["created"] is False and again["status"] == "PENDING"
+        assert store.get_import(session, import_id)["status"] == "PENDING"
+        with raises(StoreError) as caught:
+            store.get_import(other, import_id)
+        assert caught.value.code == "NOT_FOUND"
+        # A second session that guesses the same id never takes the job over.
+        with raises(StoreError) as stolen:
+            store.create_import(other, import_id, object_key="", mime="image/png",
+                                byte_size=len(PNG))
+        assert stolen.value.code == "NOT_FOUND"
+
+
+def test_store_import_deadline_and_ttl_are_enforced():
+    with tempfile.TemporaryDirectory() as directory:
+        store = Store("file", local_dir=directory)
+        session = str(uuid.uuid4())
+        import_id = "imp_" + str(uuid.uuid4())
+        store.create_import(session, import_id, object_key="", mime="image/png",
+                            byte_size=len(PNG))
+        key = store.stage_image(import_id, PNG, "image/png")
+        overdue = Store("file", local_dir=directory,
+                        clock=lambda: datetime.now(timezone.utc) + timedelta(seconds=65))
+        claim = overdue.claim_import(import_id, key)
+        assert claim.claimed is False and claim.reason == "TIMEOUT"
+        assert overdue.get_import(session, import_id)["status"] == "REFUSED"
+        expired = Store("file", local_dir=directory,
+                        clock=lambda: datetime.now(timezone.utc) + timedelta(minutes=16))
+        with raises(StoreError) as caught:
+            expired.get_import(session, import_id)
+        assert caught.value.code == "NOT_FOUND"
+
+
+def test_store_quota_fails_closed_on_daily_and_lifetime_caps():
+    with tempfile.TemporaryDirectory() as directory:
+        store = Store("file", local_dir=directory)
+        assert store.reserve_ai_quota(day="2026-12-18", daily_limit=2,
+                                      lifetime_limit=5)["daily_used"] == 1
+        assert store.reserve_ai_quota(day="2026-12-18", daily_limit=2,
+                                      lifetime_limit=5)["daily_used"] == 2
+        with raises(StoreError) as daily:
+            store.reserve_ai_quota(day="2026-12-18", daily_limit=2, lifetime_limit=5)
+        assert daily.value.code == "LIMIT"
+        with tempfile.TemporaryDirectory() as other:
+            lifetime = Store("file", local_dir=other)
+            lifetime.reserve_ai_quota(day="2026-12-18", daily_limit=5, lifetime_limit=2)
+            lifetime.reserve_ai_quota(day="2026-12-18", daily_limit=5, lifetime_limit=2)
+            with raises(StoreError) as capped:
+                lifetime.reserve_ai_quota(day="2026-12-18", daily_limit=5,
+                                          lifetime_limit=2)
+            assert capped.value.code == "LIMIT"
+            # The daily unit is handed back when the lifetime cap is the binding one.
+            assert lifetime._impl.read("QUOTA#2026-12-18", "SCOPE#AI")["used"] == 2
+        with raises(StoreError) as disabled:
+            store.reserve_ai_quota(day="2026-12-18", daily_limit=0, lifetime_limit=5)
+        assert disabled.value.code == "LIMIT"
+
+
+def test_store_review_rows_are_sanitized_and_bounded():
+    assert store_module.sanitize_rows([{"date": "2024-01-11", "energy_kwh": 10.5}]) == [
+        {"date": "2024-01-11", "energy_kwh": 10.5}]
+    with raises(StoreError) as many:
+        store_module.sanitize_rows([{"date": "2024-01-11", "energy_kwh": 1.0}] * 15)
+    assert many.value.code == "BAD_REQUEST"
+    with raises(StoreError):
+        store_module.sanitize_rows([{"date": "2024-01-11", "energy_kwh": 1.0,
+                                     "source_text": "2024-01-11 1.0"}])
+    with raises(StoreError):
+        store_module.sanitize_rows([{"date": "11-01-2024", "energy_kwh": 1.0}])
+    with raises(StoreError) as huge:
+        store_module.sanitize_rows([{"date": "2024-01-11", "energy_kwh": 1.0}] * 14
+                                   + [{"date": "2024-01-12", "energy_kwh": 1234.5}] * 1)
+    assert huge.value.code in ("BAD_REQUEST", "TOO_LARGE")
+    with raises(StoreError) as backend:
+        Store("memory")
+    assert backend.value.code == "BAD_REQUEST"
+    with raises(StoreError) as session:
+        Store("file").list_evidence("not-a-uuid")
+    assert session.value.code == "BAD_REQUEST"
+
+
+# --------------------------------------------------------------------------- #
+# import_worker: the direct and refused paths, and the budget gate
+# --------------------------------------------------------------------------- #
+
+
+def _job(store, session):
+    import_id = "imp_" + str(uuid.uuid4())
+    store.create_import(session, import_id, object_key="", mime="image/png",
+                        byte_size=len(PNG))
+    key = store.stage_image(import_id, PNG, "image/png")
+    return {"import_id": import_id, "object_key": key, "dc_kwp": 3, "ac_kw": 3}
+
+
+def test_worker_review_path_persists_rows_once():
+    calls = []
+
+    def ready(data, mime, **kwargs):
+        calls.append(kwargs.get("backend"))
+        return ai_gate.GateResult("REVIEW_REQUIRED", None,
+                                  ({"date": "2026-12-10", "energy_kwh": 12.4},
+                                   {"date": "2026-12-11", "energy_kwh": 11.9}),
+                                  (), "AC Generation (kWh)", "interval", (), "nova")
+
+    with tempfile.TemporaryDirectory() as directory:
+        store = Store("file", local_dir=directory)
+        session = str(uuid.uuid4())
+        job = _job(store, session)
+        body = import_worker.run_job(job, store=store, extract=ready, backend="nova")
+        assert body == {"import_id": job["import_id"], "status": "REVIEW_REQUIRED"}
+        assert store.get_import(session, job["import_id"])["rows"] == [
+            {"date": "2026-12-10", "energy_kwh": 12.4},
+            {"date": "2026-12-11", "energy_kwh": 11.9}]
+        assert len(calls) == 1
+        with raises(StoreError):
+            store.load_image(job["object_key"])
+        replay = import_worker.run_job(job, store=store, extract=ready, backend="nova")
+        assert replay["status"] == "REVIEW_REQUIRED" and len(calls) == 1
+
+
+def test_worker_refusal_path_persists_the_reason():
+    def refuse(data, mime, **kwargs):
+        return ai_gate.GateResult("REFUSED", "UNIT_OR_METER", (), (), None, None, (),
+                                  "nova")
+
+    with tempfile.TemporaryDirectory() as directory:
+        store = Store("file", local_dir=directory)
+        session = str(uuid.uuid4())
+        job = _job(store, session)
+        with raises(import_worker.GateRefused) as caught:
+            import_worker.run_job(job, store=store, extract=refuse, backend="nova")
+        assert str(caught.value) == import_worker.REFUSED_MESSAGE
+        assert store.get_import(session, job["import_id"]) == {
+            "v": 1, "import_id": job["import_id"], "status": "REFUSED",
+            "reason": "UNIT_OR_METER", "rows": []}
+        with raises(StoreError):
+            store.load_image(job["object_key"])
+
+
+def test_worker_fails_closed_when_the_budget_is_denied():
+    calls = []
+
+    def ready(data, mime, **kwargs):
+        calls.append(1)
+        return ai_gate.GateResult("REVIEW_REQUIRED", None,
+                                  ({"date": "2026-12-10", "energy_kwh": 1.0},), (),
+                                  "AC Generation (kWh)", "interval", (), "nova")
+
+    with tempfile.TemporaryDirectory() as directory:
+        store = Store("file", local_dir=directory)
+        session = str(uuid.uuid4())
+        job = _job(store, session)
+        os.environ["AI_DAILY_LIMIT"] = "0"
+        try:
+            with raises(import_worker.GateRefused):
+                import_worker.run_job(job, store=store, extract=ready, backend="nova")
+        finally:
+            os.environ.pop("AI_DAILY_LIMIT", None)
+        assert calls == []
+        assert store.get_import(session, job["import_id"])["reason"] == "AI_UNAVAILABLE"
+
+
+def test_worker_rejects_a_bad_envelope():
+    with tempfile.TemporaryDirectory() as directory:
+        store = Store("file", local_dir=directory)
+        session = str(uuid.uuid4())
+        job = _job(store, session)
+        for broken in (dict(job, extra=1), dict(job, ac_kw=0), dict(job, dc_kwp="3"),
+                       {"import_id": "nope", "object_key": "imports/x/input.png",
+                        "dc_kwp": 3, "ac_kw": 3}):
+            with raises(import_worker.ImportFailed):
+                import_worker.run_job(broken, store=store, backend="nova")
+
+
+# --------------------------------------------------------------------------- #
+# HTTP routes against the real pinned presets
+# --------------------------------------------------------------------------- #
+
+
+def test_health_route_reports_capabilities():
+    response = call("GET", "/v1/health")
+    body = payload(response)
+    assert response["statusCode"] == 200
+    assert body["v"] == 1 and body["ok"] is True
+    assert isinstance(body["build"], str) and body["build"]
+    assert body["ai_enabled"] is False and body["workflow_enabled"] is False
+    assert body["evidence_enabled"] is True
+    assert set(body) == {"v", "ok", "build", "ai_enabled", "workflow_enabled",
+                         "evidence_enabled"}
+
+
+def test_unknown_routes_and_methods_are_404():
+    for method, path in (("GET", "/v1/nope"), ("GET", "/v1/runs"),
+                         ("POST", "/v1/health"), ("GET", "/v1/imports"),
+                         ("POST", "/v1/evidence")):
+        response = call(method, path)
+        assert response["statusCode"] == 404, (method, path)
+        assert payload(response)["error"]["code"] == "NOT_FOUND"
+
+
+def test_preset_run_is_labelled_and_complete():
+    with local_store():
+        response = call("POST", "/v1/runs", preset("delhi-fog"))
+        body = payload(response)
+        assert response["statusCode"] == 200
+        assert api.verify_wire(body) is body
+        assert body["source"]["weather"] == "replay"
+        assert body["source"]["telemetry"] == "simulated"
+        assert body["source"]["clock"].startswith("2024-01-14T13:00")
+        assert body["source"]["weather_fetched_at"]
+        assert body["source"]["urls"] and body["source"]["urls"][0].startswith("https://")
+        assert len(body["forecast"]) == 72
+        ends = [datetime.fromisoformat(row["end"]) for row in body["forecast"]]
+        assert all(ends[index] - ends[index - 1] == timedelta(hours=1)
+                   for index in range(1, len(ends)))
+        assert len(body["history_days"]) == 3
+        assert all(row["date"] < "2024-01-14" for row in body["history_days"])
+        assert body["action"]["code"] in ("LOAD_REDUCE", "PRECHARGE_ADVISED",
+                                          "UNEXPLAINED_REPEAT", "WASH_QUOTE",
+                                          "RAIN_WAIT", "SHIFT_LOAD",
+                                          "NO_URGENT_ACTION", "NEEDS_INPUT")
+        assert body["brief"]["en"] and body["brief"]["hi"]
+        assert body["brief"]["style"] == "fixed"
+        assert "REPLAY" in body["warnings"]
+        assert "SIMULATED_TELEMETRY" in body["warnings"]
+        assert body["evidence"] == {"status": "disabled", "record_id": None}
+        assert body["backup"] and body["backup"]["from"].startswith("2024-01-14T18:00")
+
+
+def test_every_preset_passes_its_own_clock_explicitly():
+    with local_store():
+        clocks = {}
+        for preset_id in ("delhi-fog", "delhi-dust", "fault-sim", "clear-control"):
+            body = payload(call("POST", "/v1/runs", preset(preset_id)))
+            clocks[preset_id] = body["source"]["clock"]
+            assert body["source"]["weather"] == "replay"
+            assert all(row["date"] < body["source"]["clock"][:10]
+                       for row in body["history_days"]), preset_id
+            assert len(body["forecast"]) == 72, preset_id
+        assert clocks["clear-control"].startswith("2024-01-15T13:00")
+        assert clocks["delhi-fog"].startswith("2024-01-14T13:00")
+        assert clocks["fault-sim"].startswith("2024-01-14T13:00")
+        assert clocks["delhi-dust"].startswith("2024-06-06T13:00")
+
+
+def test_dust_preset_uses_the_hsu_series_in_attribution():
+    with local_store():
+        body = payload(call("POST", "/v1/runs", preset("delhi-dust")))
+        assert body["source"]["clock"].startswith("2024-06-06T13:00")
+        assert body["history_days"]
+        for row in body["history_days"]:
+            # HSU mass, not a single point: the dust term must be a real loss.
+            assert row["expected_kwh"] < row["wx_temp_kwh"], row["date"]
+            assert row["residual_fraction"] is not None
+        assert "SOILING_STATIC" not in body["warnings"]
+        assert "SOILING_UNKNOWN" not in body["warnings"]
+
+
+def test_clear_control_reports_unknown_soiling_not_a_zero_loss():
+    with local_store():
+        body = payload(call("POST", "/v1/runs", preset("clear-control")))
+        assert body["source"]["clock"].startswith("2024-01-15T13:00")
+        assert "SOILING_UNKNOWN" in body["warnings"]
+        assert all(row["expected_kwh"] == row["wx_temp_kwh"]
+                   for row in body["history_days"])
+
+
+def test_fault_sim_shows_a_persistent_residual():
+    with local_store():
+        body = payload(call("POST", "/v1/runs", preset("fault-sim")))
+        fractions = [row["residual_fraction"] for row in body["history_days"]
+                     if row["residual_fraction"] is not None]
+        assert sum(1 for value in fractions if value >= 0.25) >= 2
+        assert body["action"]["code"] in ("LOAD_REDUCE", "UNEXPLAINED_REPEAT")
+
+
+def test_evidence_route_appends_once_and_isolates_sessions():
+    with local_store():
+        session, other, key = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+        first = payload(call("POST", "/v1/runs", preset("delhi-fog", save_evidence=True),
+                             session=session, key=key))
+        assert first["evidence"]["status"] == "saved"
+        assert first["evidence"]["record_id"].startswith("ev_")
+        again = payload(call("POST", "/v1/runs", preset("delhi-fog", save_evidence=True),
+                             session=session, key=key))
+        assert again["evidence"]["record_id"] == first["evidence"]["record_id"]
+        assert again["run_id"] == first["run_id"]
+        listed = payload(call("GET", "/v1/evidence", session=session))
+        assert len(listed["items"]) == 1
+        assert set(listed["items"][0]) == {"record_id", "recorded_at", "run_id",
+                                           "weather", "telemetry", "model_rev",
+                                           "action_code"}
+        assert payload(call("GET", "/v1/evidence", session=other))["items"] == []
+        # A second key with different input cannot rewrite the first receipt.
+        other_key = str(uuid.uuid4())
+        second = payload(call("POST", "/v1/runs",
+                              preset("delhi-fog", save_evidence=True, tariff_inr_kwh=9),
+                              session=session, key=other_key))
+        assert second["evidence"]["status"] == "saved"
+        assert len(payload(call("GET", "/v1/evidence", session=session))["items"]) == 2
+
+
+def test_evidence_and_imports_require_a_uuid_session():
+    with local_store():
+        for method, path, body in (("GET", "/v1/evidence", None),
+                                   ("POST", "/v1/runs", preset("delhi-fog",
+                                                               save_evidence=True)),
+                                   ("POST", "/v1/imports", None)):
+            response = call(method, path, body)
+            assert response["statusCode"] == 400, path
+            assert payload(response)["error"]["code"] == "BAD_REQUEST"
+        bad = call("GET", "/v1/evidence", session="not-a-uuid")
+        assert bad["statusCode"] == 400
+        no_key = call("POST", "/v1/runs", preset("delhi-fog", save_evidence=True),
+                      session=str(uuid.uuid4()))
+        assert no_key["statusCode"] == 400
+
+
+def test_csv_run_falls_back_to_the_pinned_replay_offline():
+    rows = [{"date": f"2024-01-{day:02d}", "energy_kwh": value}
+            for day, value in ((11, 10.5), (12, 11.6), (13, 8.9), (14, 11.3),
+                               (15, 12.0), (16, 11.5), (17, 13.8))]
+    with local_store(), offline():
+        body = payload(call("POST", "/v1/runs", csv_body(rows)))
+        assert body["source"]["weather"] == "replay"
+        assert body["source"]["telemetry"] == "observed"
+        assert len(body["history_days"]) == 7
+        assert body["forecast"] is None
+        assert "REPLAY" in body["warnings"] and "MISSING_WEATHER" in body["warnings"]
+        assert body["action"]["code"] == "NEEDS_INPUT"
+        api.verify_wire(body)
+        far = [{"date": "2026-12-15", "energy_kwh": 5.0}]
+        unavailable = call("POST", "/v1/runs", csv_body(far))
+        assert unavailable["statusCode"] == 503
+        assert payload(unavailable)["error"]["code"] == "UNAVAILABLE"
+
+
+def test_csv_run_refuses_today_and_future_rows():
+    with local_store(), offline():
+        for when in (date.today(), date.today() + timedelta(days=1)):
+            response = call("POST", "/v1/runs",
+                            csv_body([{"date": when.isoformat(), "energy_kwh": 4.0}]))
+            assert response["statusCode"] == 400, when
+            assert payload(response)["error"]["code"] == "BAD_REQUEST"
+
+
+def test_reviewed_import_needs_a_ready_job_in_the_same_session():
+    with local_store():
+        session, other = str(uuid.uuid4()), str(uuid.uuid4())
+        store = Store("file")
+        import_id = "imp_" + str(uuid.uuid4())
+        store.create_import(session, import_id, object_key="", mime="image/png",
+                            byte_size=len(PNG))
+        body = csv_body([{"date": "2024-01-11", "energy_kwh": 10.5}])
+        body["source"] = {"kind": "reviewed_import", "import_id": import_id,
+                          "rows": [{"date": "2024-01-11", "energy_kwh": 10.5}]}
+        pending = call("POST", "/v1/runs", body, session=session)
+        assert pending["statusCode"] == 400
+        assert payload(pending)["error"]["field"] == "source.import_id"
+        store.finish_import(import_id, "REVIEW_REQUIRED",
+                            rows=[{"date": "2024-01-11", "energy_kwh": 10.5}])
+        with offline():
+            ready = call("POST", "/v1/runs", body, session=session)
+            assert ready["statusCode"] == 200
+            assert payload(ready)["history_days"][0]["obs_kwh"] == 10.5
+        mismatch = json.loads(json.dumps(body))
+        mismatch["source"]["rows"] = [{"date": "2024-01-11", "energy_kwh": 9.9}]
+        assert call("POST", "/v1/runs", mismatch, session=session)["statusCode"] == 400
+        assert call("POST", "/v1/runs", body, session=other)["statusCode"] == 404
+
+
+def test_import_round_trip_on_the_plan_b_path():
+    upload = {"v": 1, "mime": "image/png", "data_b64": PNG_B64, "consent": True,
+              "site_ratings": {"dc_kwp": 3, "ac_kw": 3}}
+    with local_store():
+        session, other, key = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+        response = call("POST", "/v1/imports", upload, session=session, key=key)
+        job = payload(response)
+        assert response["statusCode"] == 202
+        assert job["import_id"] == "imp_" + key
+        assert job["status"] == "REFUSED"
+        status = payload(call("GET", f"/v1/imports/{job['import_id']}", session=session))
+        assert status == {"v": 1, "import_id": job["import_id"], "status": "REFUSED",
+                          "reason": "AI_UNAVAILABLE", "rows": []}
+        assert call("GET", f"/v1/imports/{job['import_id']}",
+                    session=other)["statusCode"] == 404
+        repeat = payload(call("POST", "/v1/imports", upload, session=session, key=key))
+        assert repeat["import_id"] == job["import_id"]
+
+
+def test_import_route_validates_headers_body_and_consent():
+    session, key = str(uuid.uuid4()), str(uuid.uuid4())
+    good = {"v": 1, "mime": "image/png", "data_b64": PNG_B64, "consent": True,
+            "site_ratings": {"dc_kwp": 3, "ac_kw": 3}}
+    with local_store():
+        assert call("POST", "/v1/imports", good, session=session)["statusCode"] == 400
+        assert call("POST", "/v1/imports", good, key=key)["statusCode"] == 400
+        no_consent = dict(good, consent=False)
+        assert call("POST", "/v1/imports", no_consent, session=session,
+                    key=key)["statusCode"] == 400
+        oversize = dict(good, data_b64=base64.b64encode(
+            PNG + b"\x00" * IMPORT_MAX_BYTES).decode("ascii"))
+        too_big = call("POST", "/v1/imports", oversize, session=session, key=key)
+        assert too_big["statusCode"] == 413
+        assert payload(too_big)["error"]["code"] == "TOO_LARGE"
+        assert call("POST", "/v1/imports", dict(good, mime="image/gif"), session=session,
+                    key=key)["statusCode"] == 400
+        assert call("POST", "/v1/imports", None, session=session,
+                    key=key)["statusCode"] == 400
+
+
+def test_emit_replay_writes_a_verified_frozen_result():
+    with local_store() as directory:
+        target = Path(directory) / "replay.json"
+        frozen = api.emit_replay(target)
+        text = target.read_text(encoding="utf-8")
+        assert json.loads(text) == json.loads(json.dumps(frozen))
+        assert api.verify_wire(json.loads(text))["run_id"] == frozen["run_id"]
+        assert frozen["source"]["weather"] == "replay"
+        assert len(frozen["forecast"]) == 72
+        api.emit_replay(target)
+        assert target.read_text(encoding="utf-8") == text
+        direct = payload(call("POST", "/v1/runs", preset("delhi-fog")))
+        assert direct["run_id"] == frozen["run_id"]
+
+
+if __name__ == "__main__":
+    failures = 0
+    for name, function in sorted(globals().items()):
+        if name.startswith("test_") and callable(function):
+            try:
+                function()
+                print(f"PASS {name}")
+            except AssertionError as error:
+                failures += 1
+                print(f"FAIL {name}: {error}")
+    raise SystemExit(1 if failures else 0)
