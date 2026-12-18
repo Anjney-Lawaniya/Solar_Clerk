@@ -1,0 +1,33 @@
+{
+  "Comment": "Solar Clerk import workflow (ROADMAP.md section 4): Standard, exactly three states. Replace {{IMPORT_LAMBDA_ARN}} with the ARN of the solar-clerk-import function before creating the state machine; scripts/bootstrap_aws.py does the substitution and creates the machine for you.",
+  "StartAt": "ExtractAndGate",
+  "States": {
+    "ExtractAndGate": {
+      "Type": "Task",
+      "Resource": "{{IMPORT_LAMBDA_ARN}}",
+      "TimeoutSeconds": 30,
+      "ResultPath": "$",
+      "Next": "ReviewReady",
+      "Catch": [
+        {
+          "ErrorEquals": ["GateRefused"],
+          "ResultPath": null,
+          "Next": "Refused"
+        },
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": null,
+          "Next": "Refused"
+        }
+      ]
+    },
+    "ReviewReady": {
+      "Type": "Succeed"
+    },
+    "Refused": {
+      "Type": "Fail",
+      "Error": "ImportNotReady",
+      "Cause": "See sanitized import status."
+    }
+  }
+}

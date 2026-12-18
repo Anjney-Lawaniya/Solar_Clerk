@@ -23,9 +23,15 @@ Backends, switched by ``AI_BACKEND`` and ``AI_ENABLED``:
               is the fixed template. This is the default whenever AI_ENABLED is off.
     nova      boto3 Converse against BEDROCK_MODEL_ID in BEDROCK_REGION, temperature
               0 and a bounded maxTokens; a ``max_tokens`` stop reason is rejected.
+    strands   the same one-shot call through AWS's Strands Agents SDK against a local
+              Ollama model (``pip install "strands-agents[ollama]"``), for the
+              LocalStack Plan B path where Bedrock is not emulated. Its answer is
+              wrapped in the same Converse envelope, so one parser and one gate judge
+              every model.
 
-boto3 is imported inside the nova call only, so the template path and every test here
-run with the standard library alone.
+boto3 is imported inside the nova call only and the Strands SDK inside the strands
+call only, so the template path and every test here run with the standard library
+alone, and neither SDK can ever reach the Lambda ZIP.
 """
 
 from __future__ import annotations
@@ -46,7 +52,10 @@ from backend.contract import (
 from backend.planner import ACTION_CODES
 
 AI_REV = "nova-lite-gate:v1"
-BACKENDS = ("template", "nova")
+BACKENDS = ("template", "nova", "strands")
+MODEL_BACKENDS = ("nova", "strands")   # both answer in the Converse envelope
+STRANDS_HOST_DEFAULT = "http://127.0.0.1:11434"
+STRANDS_MODEL_DEFAULT = "llama3.2"
 DEFAULT_MAX_TOKENS = 700
 BRIEF_MAX_TOKENS = 200
 MAX_CANDIDATE_CHARS = 8192
@@ -184,10 +193,45 @@ def _model_settings() -> tuple:
     return region, model_id
 
 
-def _converse(prompt: str, *, max_tokens: int, schema=None, invoke=None):
-    """One bounded Converse call. boto3 is imported here and nowhere else."""
+def _strands_converse(prompt: str, *, max_tokens: int, schema=None):
+    """One bounded Strands Agents call against a local Ollama model.
+
+    The SDK is imported here and nowhere else, so the Lambda ZIP never carries it and
+    every other path still imports on a bare laptop. Ollama has no forced-tool mode
+    here, so the schema travels in the prompt and ``parse_candidate`` refuses anything
+    that is not the exact object; the deterministic gate is untouched.
+    """
+    try:
+        from strands import Agent
+        from strands.models.ollama import OllamaModel
+    except ImportError:
+        raise GateError("AI_UNAVAILABLE", "Strands Agents is not installed.") from None
+    if schema is not None:
+        prompt = prompt + "\nSchema: " + json.dumps(schema, ensure_ascii=False,
+                                                    sort_keys=True)
+    try:
+        model = OllamaModel(
+            os.environ.get("OLLAMA_HOST") or STRANDS_HOST_DEFAULT,
+            model_id=os.environ.get("OLLAMA_MODEL") or STRANDS_MODEL_DEFAULT,
+            temperature=0, top_p=0.1, max_tokens=int(max_tokens),
+        )
+        # callback_handler=None keeps the SDK's streamed chatter off stdout.
+        text = str(Agent(model=model, callback_handler=None)(prompt))
+    except Exception as error:  # SDK and client errors carry no safe message
+        if "timeout" in f"{type(error).__name__} {error}".lower():
+            raise GateError("TIMEOUT") from None
+        raise GateError("AI_UNAVAILABLE") from None
+    return {"stopReason": "end_turn",
+            "output": {"message": {"content": [{"text": text}]}}}
+
+
+def _converse(prompt: str, *, max_tokens: int, schema=None, invoke=None,
+              backend: str = "nova"):
+    """One bounded model call. boto3 is imported here and nowhere else."""
     if invoke is not None:
         return invoke(prompt, max_tokens, schema)
+    if backend == "strands":
+        return _strands_converse(prompt, max_tokens=max_tokens, schema=schema)
     region, model_id = _model_settings()
     try:
         import boto3  # lazy: template mode never imports the SDK
@@ -486,7 +530,7 @@ def extract(image_bytes: bytes, declared_mime: str | None, *, dc_kwp, ac_kw,
     }
     try:
         response = _converse(EXTRACTION_PROMPT, max_tokens=DEFAULT_MAX_TOKENS,
-                             schema=schema, invoke=invoke)
+                             schema=schema, invoke=invoke, backend=backend)
         text = _response_text(response)
         candidate = parse_candidate(text)
         return gate_candidate(candidate, dc_kwp=dc_kwp, ac_kw=ac_kw, today=today,
@@ -698,19 +742,24 @@ def validate_ids(payload: dict, allowed: dict) -> dict:
 
 
 def build_brief(ledger: dict, *, backend=None, invoke=None) -> Brief:
-    """Assemble the brief; nova may pick IDs, everything else is fixed templates."""
+    """Assemble the brief; a model may pick IDs, everything else is fixed templates.
+
+    ``style`` stays the frozen v1 enum ``nova_ids`` for any model-picked brief, so a
+    strands pick is reported the same way a nova pick is.
+    """
     slots = format_slots(ledger)
     allowed = _deterministic_ids(ledger, slots)
     fixed_ids = {group: allowed[group][0] for group in BRIEF_GROUPS}
     fixed = _render(fixed_ids, slots)
     backend = backend or resolve_backend()
-    if backend != "nova":
+    if backend not in MODEL_BACKENDS:
         return Brief(fixed[0], fixed[1], "fixed", fixed_ids, slots)
     prompt = (f"{BRIEF_PROMPT}\nAllowed: " + "; ".join(
         f"{group}={','.join(allowed[group])}" for group in BRIEF_GROUPS
     ) + f"\nFlags: {json.dumps(slots, ensure_ascii=False)}")
     try:
-        response = _converse(prompt, max_tokens=BRIEF_MAX_TOKENS, invoke=invoke)
+        response = _converse(prompt, max_tokens=BRIEF_MAX_TOKENS, invoke=invoke,
+                             backend=backend)
         chosen = validate_ids(_strict_json(_response_text(response)), allowed)
         text = _render(chosen, slots)
         return Brief(text[0], text[1], "nova_ids", chosen, slots)
@@ -877,6 +926,8 @@ def _selfcheck() -> int:
         '{"opener":"OBSERVED_GAP","action":"PRECHARGE_ADVISED","caveat":"MADE_UP"}'))
     ok("unknown caveat falls back", unknown.style == "fixed")
     ok("backend default when ai off", resolve_backend() == "template")
+    ok("strands is a known backend", resolve_backend("strands") == "strands"
+       and resolve_backend("nonsense") == "template")
     print(f"{checks} ai_gate checks passed")
     return 0
 
@@ -892,4 +943,5 @@ def _result(call) -> GateResult:
 
 if __name__ == "__main__":
     raise SystemExit(_selfcheck())
+
 

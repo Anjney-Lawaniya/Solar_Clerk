@@ -21,6 +21,7 @@ import json
 import os
 import sys
 import tempfile
+import types
 import uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -309,6 +310,123 @@ def test_brief_accepts_only_allowlisted_ids_in_both_languages():
         '{"opener":"OBSERVED_GAP","action":"PRECHARGE_ADVISED","caveat":"SCENARIO_ONLY"}',
         stop="max_tokens"))
     assert truncated.style == "fixed"
+
+
+# --------------------------------------------------------------------------- #
+# ai_gate: the strands backend (LocalStack Plan B, no Bedrock, no SDK at test time)
+# --------------------------------------------------------------------------- #
+
+
+@contextmanager
+def fake_strands(answer, *, error=None, seen=None):
+    """Stand in for the Strands Agents SDK; the package is not a test dependency."""
+    strands = types.ModuleType("strands")
+    models = types.ModuleType("strands.models")
+    ollama = types.ModuleType("strands.models.ollama")
+    seen = {} if seen is None else seen
+
+    class FakeOllamaModel:
+        def __init__(self, host, **config):
+            seen.update({"host": host, "config": config})
+
+    class FakeAgent:
+        def __init__(self, model=None, callback_handler=None):
+            seen["model"] = model
+            seen["callback_handler"] = callback_handler
+
+        def __call__(self, prompt):
+            seen["prompt"] = prompt
+            if error is not None:
+                raise error
+            return answer
+
+    strands.Agent = FakeAgent
+    strands.models = models
+    models.ollama = ollama
+    ollama.OllamaModel = FakeOllamaModel
+    names = ("strands", "strands.models", "strands.models.ollama")
+    saved = {name: sys.modules.get(name) for name in names}
+    sys.modules.update({"strands": strands, "strands.models": models,
+                        "strands.models.ollama": ollama})
+    try:
+        yield seen
+    finally:
+        for name, module in saved.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
+
+
+def test_strands_is_an_opt_in_backend_and_unknown_names_still_fall_back():
+    assert ai_gate.resolve_backend("strands") == "strands"
+    assert ai_gate.resolve_backend("bedrock") == "template"
+    assert ai_gate.MODEL_BACKENDS == ("nova", "strands")
+    os.environ["AI_ENABLED"] = "true"
+    try:
+        os.environ["AI_BACKEND"] = "strands"
+        assert ai_gate.resolve_backend() == "strands"
+        os.environ["AI_BACKEND"] = "nova"
+        assert ai_gate.resolve_backend() == "nova"
+        os.environ["AI_ENABLED"] = "false"
+        assert ai_gate.resolve_backend() == "template"
+    finally:
+        os.environ.pop("AI_ENABLED", None)
+        os.environ.pop("AI_BACKEND", None)
+
+
+def test_strands_extraction_is_judged_by_the_same_gate():
+    seen = {}
+    with fake_strands(json.dumps(TABLE), seen=seen):
+        result = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0,
+                                 backend="strands", today=TODAY)
+    assert result.status == ai_gate.REVIEW_REQUIRED and result.reason is None
+    assert result.backend == "strands" and result.rows
+    assert seen["callback_handler"] is None      # no SDK chatter on stdout
+    assert seen["config"]["temperature"] == 0 and seen["config"]["max_tokens"] == 700
+    assert '"rows"' in seen["prompt"]           # the schema travels in the prompt
+    with fake_strands("Here is the table: 12.4 kWh"):
+        prose = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0,
+                                backend="strands", today=TODAY)
+    assert prose.status == ai_gate.REFUSED and prose.reason == "INVALID_SCHEMA"
+
+
+def test_strands_brief_picks_only_allowlisted_phrase_ids():
+    good = ('{"opener":"OBSERVED_GAP","action":"PRECHARGE_ADVISED",'
+            '"caveat":"SCENARIO_ONLY"}')
+    with fake_strands(good):
+        picked = ai_gate.build_brief(LEDGER, backend="strands")
+    assert picked.style == "nova_ids" and "82%" in picked.en and "82%" in picked.hi
+    with fake_strands(good.replace("PRECHARGE_ADVISED", "WASH_QUOTE")):
+        fallback = ai_gate.build_brief(LEDGER, backend="strands")
+    assert fallback.style == "fixed" and fallback.ids["action"] == "PRECHARGE_ADVISED"
+
+
+def test_strands_refuses_when_the_sdk_is_not_installed():
+    saved = sys.modules.get("strands")
+    sys.modules["strands"] = None          # `import strands` now raises ImportError
+    try:
+        result = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0,
+                                 backend="strands", today=TODAY)
+        brief = ai_gate.build_brief(LEDGER, backend="strands")
+    finally:
+        if saved is None:
+            sys.modules.pop("strands", None)
+        else:
+            sys.modules["strands"] = saved
+    assert result.status == ai_gate.REFUSED and result.reason == "AI_UNAVAILABLE"
+    assert brief.style == "fixed" and brief.en and brief.hi
+
+
+def test_strands_failures_become_section_five_reason_codes():
+    with fake_strands("", error=TimeoutError("request timed out")):
+        timed_out = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0,
+                                    backend="strands", today=TODAY)
+    assert timed_out.status == ai_gate.REFUSED and timed_out.reason == "TIMEOUT"
+    with fake_strands("", error=RuntimeError("ollama is not running")):
+        down = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0,
+                               backend="strands", today=TODAY)
+    assert down.status == ai_gate.REFUSED and down.reason == "AI_UNAVAILABLE"
 
 
 # --------------------------------------------------------------------------- #
@@ -787,3 +905,4 @@ if __name__ == "__main__":
                 failures += 1
                 print(f"FAIL {name}: {error}")
     raise SystemExit(1 if failures else 0)
+

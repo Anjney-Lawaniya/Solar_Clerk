@@ -10,6 +10,9 @@
     ready and refused import") and section 8 ("end to end"). One PASS or FAIL line per
     check, then a summary; the exit code is the number of failures, so a CI step or a
     human can tell at a glance. Nothing here prints a session id, a header or a body.
+    Runs unchanged on Windows PowerShell 5.1 and PowerShell 7: every request goes
+    through System.Net.HttpWebRequest, so a 4xx is one exception path in both, the
+    status code comes from the exception response and the body from a StreamReader.
 .PARAMETER BaseUrl
     API root. Defaults to the local Plan B server started with
     `python -m backend.api --serve --port 8000`.
@@ -25,6 +28,18 @@ $script:RunId = $null
 $script:Session = [guid]::NewGuid().ToString()
 $script:Other = [guid]::NewGuid().ToString()
 $script:Key = [guid]::NewGuid().ToString()
+
+# Windows PowerShell 5.1 defaults to Ssl3/Tls, which API Gateway rejects, and waits on
+# an Expect: 100-continue round trip for every POST body.
+try {
+    $script:Tls = [System.Net.ServicePointManager]::SecurityProtocol -bor
+        [System.Net.SecurityProtocolType]::Tls12
+    [System.Net.ServicePointManager]::SecurityProtocol = $script:Tls
+    [System.Net.ServicePointManager]::Expect100Continue = $false
+}
+catch {
+    Write-Verbose ("could not raise the TLS floor: " + $_.Exception.Message)
+}
 
 function Write-Pass([string]$Name) {
     $script:Passed = $script:Passed + 1
@@ -52,6 +67,23 @@ function Read-Json([string]$Text) {
     return ($Text | ConvertFrom-Json)
 }
 
+function Read-Body($Response) {
+    # Both PowerShell 5.1 (HttpWebResponse) and 7 hand back a readable stream here.
+    if ($null -eq $Response) { return "" }
+    $stream = $null
+    $reader = $null
+    try {
+        $stream = $Response.GetResponseStream()
+        if ($null -eq $stream) { return "" }
+        $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8)
+        return $reader.ReadToEnd()
+    }
+    finally {
+        if ($null -ne $reader) { $reader.Dispose() }
+        if ($null -ne $stream) { $stream.Dispose() }
+    }
+}
+
 function Invoke-Api {
     param(
         [string]$Method,
@@ -60,37 +92,45 @@ function Invoke-Api {
         [hashtable]$Headers = @{}
     )
     $uri = $BaseUrl.TrimEnd("/") + $Path
-    $request = @{
-        Uri = $uri
-        Method = $Method
-        UseBasicParsing = $true
-        Headers = $Headers
-        TimeoutSec = 30
+    $request = [System.Net.WebRequest]::Create($uri)
+    $request.Method = $Method
+    $request.Timeout = 30000
+    $request.ReadWriteTimeout = 30000
+    $request.AllowAutoRedirect = $true
+    $request.UserAgent = "solar-clerk-smoke/1"
+    foreach ($name in $Headers.Keys) {
+        # Content-Type is a restricted header: it needs the property, not the collection.
+        if ([string]$name -ieq "Content-Type") { $request.ContentType = [string]$Headers[$name] }
+        else { $request.Headers[[string]$name] = [string]$Headers[$name] }
     }
     if ($null -ne $Body) {
-        $request["Body"] = ($Body | ConvertTo-Json -Depth 8 -Compress)
-        $request["ContentType"] = "application/json"
+        $json = $Body | ConvertTo-Json -Depth 8 -Compress
+        [byte[]]$bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+        $request.ContentType = "application/json"
+        $request.ContentLength = $bytes.Length
+        $stream = $request.GetRequestStream()
+        try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+    }
+    $response = $null
+    try {
+        $response = $request.GetResponse()
+    }
+    catch [System.Net.WebException] {
+        # A 4xx/5xx is a WebException; its Response still carries the status and body.
+        $response = $_.Exception.Response
+        if ($null -eq $response) { throw }
     }
     try {
-        $response = Invoke-WebRequest @request
-        return [pscustomobject]@{
-            Status = [int]$response.StatusCode
-            Body = (Read-Json ([string]$response.Content))
-        }
+        $status = [int]$response.StatusCode
+        $text = Read-Body $response
     }
-    catch {
-        $web = $_.Exception.Response
-        if ($null -eq $web) { throw }
-        $text = ""
-        if ($null -ne $web.PSObject.Properties["Content"] -and $null -ne $web.Content) {
-            $text = [string]$web.Content
-        }
-        elseif ($null -ne $web.GetResponseStream) {
-            $reader = New-Object System.IO.StreamReader($web.GetResponseStream())
-            $text = $reader.ReadToEnd()
-            $reader.Close()
-        }
-        return [pscustomobject]@{ Status = [int]$web.StatusCode; Body = (Read-Json $text) }
+    finally {
+        if ($null -ne $response) { $response.Close() }
+    }
+    return [pscustomobject]@{
+        Status = $status
+        Body = (Read-Json $text)
+        Raw = $text
     }
 }
 
@@ -120,7 +160,11 @@ Check "delhi-fog preset returns a complete replay ledger" {
     $run = Invoke-Api -Method POST -Path "/v1/runs" -Body $body -Headers $headers
     if ($run.Status -ne 200) { throw ("status " + $run.Status) }
     if ($run.Body.source.weather -ne "replay") { throw ("weather is " + $run.Body.source.weather) }
-    if ($run.Body.source.clock -notlike "2024-01-14T13:00*") { throw ("clock is " + $run.Body.source.clock) }
+    # ConvertFrom-Json turns an ISO timestamp into a DateTime on both hosts, so the
+    # pinned clock is read from the raw body, not from the parsed value.
+    if ($run.Raw -notmatch '"clock"\s*:\s*"2024-01-14T13:00') {
+        throw ("clock is " + $run.Body.source.clock)
+    }
     if ($null -eq $run.Body.forecast) { throw "forecast is null" }
     if (@($run.Body.forecast).Count -ne 72) { throw ("forecast has " + @($run.Body.forecast).Count + " rows") }
     if (@($run.Body.history_days).Count -lt 1) { throw "no history day" }
@@ -162,7 +206,7 @@ Check "evidence without a session is refused" {
 # 5. A non-table image must not become readings: REFUSED with a reason code, or a
 #    review the human still has to confirm. Either way the job is terminal.
 Check "an unusable image import ends refused or in review" {
-    $png = [byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + [byte[]](@(1..40) | ForEach-Object { 0 })
+    [byte[]]$png = [byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + [byte[]]::new(40)
     $body = @{
         v = 1
         mime = "image/png"
