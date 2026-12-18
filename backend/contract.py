@@ -241,6 +241,14 @@ def normalize_energy_rows(pairs, *, ac_kw, dc_kwp, mode="interval", max_rows=CSV
     return NormalizedRows(mode, tuple(rows), tuple(sanity), tuple(gaps))
 
 
+def _is_decimal_comma_row(cells) -> bool:
+    """True when a three-cell row is really ``date,whole,fraction`` (``12,5``)."""
+    if len(cells) != 3:
+        return False
+    return (bool(_DATE_RE.match(cells[0])) and cells[1].isdigit()
+            and cells[2].isdigit())
+
+
 def parse_csv(data, *, ac_kw, dc_kwp, max_rows=CSV_MAX_ROWS):
     """Pure CSV adapter: UTF-8 (BOM tolerated), CRLF tolerated, commas only.
 
@@ -269,10 +277,13 @@ def parse_csv(data, *, ac_kw, dc_kwp, max_rows=CSV_MAX_ROWS):
     pairs = []
     for offset, line in enumerate(lines[1:], start=1):
         cells = [cell.strip().strip('"') for cell in line.split(",")]
-        if any("," in cell for cell in cells):
-            _bad(f"source.csv row {offset}", "Decimal commas are not accepted.",
-                 "INVALID_SCHEMA")
         if len(cells) != 2:
+            # The split has already consumed every comma, so a decimal comma can only
+            # be recognised from the shape it leaves behind: date, 12, 5.
+            if _is_decimal_comma_row(cells):
+                _bad(f"source.csv row {offset}",
+                     "Decimal commas are not accepted; write 12.5, not 12,5.",
+                     "INVALID_SCHEMA")
             _bad(f"source.csv row {offset}", "Expected exactly two columns.",
                  "INVALID_SCHEMA")
         if not _DECIMAL_RE.match(cells[1]):
@@ -505,3 +516,4 @@ def validate_import_request(body):
         site_ratings_dc_kwp=_num(ratings["dc_kwp"], "site_ratings.dc_kwp", 0.0, MAX_KWP),
         site_ratings_ac_kw=_num(ratings["ac_kw"], "site_ratings.ac_kw", 0.0, MAX_KWP),
     )
+

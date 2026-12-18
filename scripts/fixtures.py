@@ -1,6 +1,7 @@
 # Solar_Clerk/scripts/fixtures.py
 # python scripts/fixtures.py --dry-run      (offline: rebuild derived files, verify hashes)
 # python scripts/fixtures.py               (fetch once, then pin; --force to re-fetch)
+# python scripts/fixtures.py --lab-images  (offline: rewrite data/lab/ only, no payloads)
 """Solar Clerk fixture pinning: Open-Meteo archive/CAMS payloads plus replay configs.
 
 Spec: ROADMAP.md section 8 ("Fixture provenance", fixture table) and section 5
@@ -20,6 +21,9 @@ What it writes under data/ (originals and derived fixtures kept apart):
     manifest.json               exact URLs, UTC fetch time, replay clocks, SHA-256
                                 hashes, coverage, provider credit
     lab/sample.csv              clean date,energy_kwh fixture on the replay dates
+    lab/image-table-ok.png      synthetic screenshot of a printed table (accepted)
+    lab/image-bar-refuse.png    synthetic bar chart, refused as NOT_TABLE
+    lab/image-export-refuse.png synthetic export table, refused as UNIT_OR_METER
 
 Replay alignment: ``weather.load_replay(name)`` reads ``data/<name>.json`` and the
 manifest entry keyed by that name, so the fixture names are ``fog-weather`` and
@@ -38,7 +42,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import struct
 import sys
+import zlib
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -482,6 +488,202 @@ def build_sample_csv(rows) -> str:
     return "\n".join(lines) + "\n"
 
 
+# --------------------------------------------------------------------------- #
+# Lab screenshots: synthetic PNG fixtures for the import and refusal flow
+# --------------------------------------------------------------------------- #
+#
+# Three small images, drawn here with the standard library only, so a fresh clone can
+# rebuild them without a camera, a screenshot tool or an image library. They are
+# fixtures for the screenshot path, and each one is meant to reach a different branch:
+#
+#   lab/image-table-ok.png      a printed daily table, accepted for human review
+#   lab/image-bar-refuse.png    a bar chart with no printed rows: NOT_TABLE
+#   lab/image-export-refuse.png a table headed "Grid export (kWh)": UNIT_OR_METER
+#
+# What the gate decides for each is listed in LAB_EXPECTATIONS and printed on write;
+# the model's reading of the image is the only part a human has to confirm.
+
+LAB_IMAGES = ("image-table-ok.png", "image-bar-refuse.png", "image-export-refuse.png")
+LAB_EXPECTATIONS = {
+    "image-table-ok.png": ("table", "Daily AC generation (kWh)", "REVIEW_REQUIRED"),
+    "image-bar-refuse.png": ("bar_chart", None, "REFUSED:NOT_TABLE"),
+    "image-export-refuse.png": ("table", "Grid export (kWh)", "REFUSED:UNIT_OR_METER"),
+}
+
+# 5x7 bitmap font: caps, digits and the punctuation these three sheets use. Drawing
+# real glyphs keeps the fixtures legible to a vision model without any dependency.
+_FONT = {
+    "A": (".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+    "B": ("####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."),
+    "C": (".###.", "#...#", "#....", "#....", "#....", "#...#", ".###."),
+    "D": ("####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."),
+    "E": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
+    "F": ("#####", "#....", "#....", "####.", "#....", "#....", "#...."),
+    "G": (".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".###."),
+    "H": ("#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+    "I": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"),
+    "J": ("..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."),
+    "K": ("#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"),
+    "L": ("#....", "#....", "#....", "#....", "#....", "#....", "#####"),
+    "M": ("#...#", "##.##", "#.#.#", "#...#", "#...#", "#...#", "#...#"),
+    "N": ("#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"),
+    "O": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+    "P": ("####.", "#...#", "#...#", "####.", "#....", "#....", "#...."),
+    "Q": (".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"),
+    "R": ("####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"),
+    "S": (".####", "#....", "#....", ".###.", "....#", "....#", "####."),
+    "T": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."),
+    "U": ("#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+    "V": ("#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."),
+    "W": ("#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"),
+    "X": ("#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"),
+    "Y": ("#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."),
+    "Z": ("#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"),
+    "0": (".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."),
+    "1": ("..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."),
+    "2": (".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"),
+    "3": ("#####", "...#.", "..#..", "...#.", "....#", "#...#", ".###."),
+    "4": ("...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."),
+    "5": ("#####", "#....", "####.", "....#", "....#", "#...#", ".###."),
+    "6": ("..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."),
+    "7": ("#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."),
+    "8": (".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."),
+    "9": (".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."),
+    " ": (".....", ".....", ".....", ".....", ".....", ".....", "....."),
+    ".": (".....", ".....", ".....", ".....", ".....", ".##..", ".##.."),
+    ",": (".....", ".....", ".....", ".....", ".##..", ".##..", ".#..."),
+    "-": (".....", ".....", ".....", "#####", ".....", ".....", "....."),
+    ":": (".....", ".##..", ".##..", ".....", ".##..", ".##..", "....."),
+    "(": ("...#.", "..#..", ".#...", ".#...", ".#...", "..#..", "...#."),
+    ")": (".#...", "..#..", "...#.", "...#.", "...#.", "..#..", ".#..."),
+    "/": ("....#", "....#", "...#.", "..#..", ".#...", "#....", "#...."),
+    "%": ("##..#", "##..#", "...#.", "..#..", ".#...", "#..##", "#..##"),
+}
+
+_INK = (31, 41, 55)
+_MUTED = (90, 107, 123)
+_RULE = (203, 213, 225)
+_BAND = (241, 245, 249)
+_ACCENT = (217, 119, 6)
+_PAPER = (255, 255, 255)
+_BAR = (180, 83, 9)
+
+
+class _Canvas:
+    """A white RGB sheet with a few primitives; enough for a legible fixture."""
+
+    def __init__(self, width: int, height: int) -> None:
+        self.width, self.height = width, height
+        self.rows = [bytearray(bytes(_PAPER) * width) for _ in range(height)]
+
+    def rect(self, x: int, y: int, width: int, height: int, colour) -> None:
+        x0, y0 = max(0, x), max(0, y)
+        x1, y1 = min(self.width, x + width), min(self.height, y + height)
+        band = bytes(colour)
+        for row in range(y0, y1):
+            self.rows[row][x0 * 3:x1 * 3] = band * (x1 - x0)
+
+    def text(self, x: int, y: int, message: str, colour=_INK, scale: int = 2) -> int:
+        cursor = x
+        for char in message.upper():
+            glyph = _FONT.get(char, _FONT[" "])
+            for row_index, bits in enumerate(glyph):
+                for column, bit in enumerate(bits):
+                    if bit == "#":
+                        self.rect(cursor + column * scale, y + row_index * scale,
+                                  scale, scale, colour)
+            cursor += 6 * scale
+        return cursor
+
+    def line(self, x: int, y: int, width: int, colour=_RULE, thickness: int = 1) -> None:
+        self.rect(x, y, width, thickness, colour)
+
+    def to_png(self) -> bytes:
+        return _png(self.width, self.height, self.rows)
+
+
+def _png(width: int, height: int, rows) -> bytes:
+    """Minimal RGB PNG: 8-bit truecolour, no interlace, one zlib stream."""
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+    raw = b"".join(b"\x00" + bytes(row) for row in rows)
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+def _lab_sheet(subtitle: str, footer: str) -> _Canvas:
+    """The shared frame: app title bar, one subtitle line, a footer."""
+    canvas = _Canvas(780, 620)
+    canvas.rect(0, 0, canvas.width, 84, _INK)
+    canvas.text(28, 26, "INVERTER APP  /  DAILY TOTALS", _PAPER, 2)
+    canvas.text(28, 112, subtitle, _INK, 3)
+    canvas.text(28, canvas.height - 40, footer, _MUTED, 2)
+    return canvas
+
+
+def _table_image(rows, footer: str, subtitle: str) -> bytes:
+    """A printed two-column table: date, then one value per row."""
+    canvas = _lab_sheet(subtitle, footer)
+    canvas.rect(28, 176, 724, 44, _BAND)
+    canvas.text(48, 190, "DATE", _MUTED, 2)
+    canvas.text(600, 190, "KWH", _MUTED, 2)
+    canvas.line(28, 220, 724, _INK, 2)
+    y = 236
+    for row in rows[:7]:
+        canvas.text(48, y + 10, row["date"], _INK, 2)
+        canvas.text(600, y + 10, f"{float(row['energy_kwh']):.1f}", _INK, 2)
+        y += 44
+        canvas.line(28, y - 4, 724, _RULE, 1)
+    return canvas.to_png()
+
+
+def _bar_image(rows, footer: str) -> bytes:
+    """A bar chart: bars and day labels, no printed table and no ISO dates."""
+    canvas = _lab_sheet("Daily AC generation (kWh)", footer)
+    base, top = 460, 240
+    canvas.line(60, base, 660, _INK, 2)
+    canvas.text(28, top - 30, "KWH", _MUTED, 2)
+    peak = max(float(row["energy_kwh"]) for row in rows[:7]) or 1.0
+    slot = 84
+    for index, row in enumerate(rows[:7]):
+        height = int((base - top) * float(row["energy_kwh"]) / peak)
+        x = 78 + index * slot
+        canvas.rect(x, base - height, 52, height, _BAR)
+        canvas.rect(x, base - height, 52, 6, _ACCENT)
+        day = row["date"][-2:]
+        canvas.text(x + 4, base + 16, f"{day} JAN", _MUTED, 2)
+    return canvas.to_png()
+
+
+def build_lab_images(rows) -> dict:
+    """The three lab PNGs, keyed by file name; ``rows`` is the replay telemetry."""
+    if not rows:
+        raise FixtureError("lab images need at least one telemetry row")
+    return {
+        "image-table-ok.png": _table_image(
+            rows, "TOTALS FOR THE WEEK  /  AC GENERATION", "Daily AC generation (kWh)"),
+        "image-bar-refuse.png": _bar_image(rows, "CHART VIEW  /  AC GENERATION"),
+        "image-export-refuse.png": _table_image(
+            rows, "EXPORTED TO GRID  /  BILLING PERIOD", "Grid export (kWh)"),
+    }
+
+
+def write_lab_images(data_dir: Path, rows) -> list:
+    """Write the three fixtures and print what each one is for."""
+    written = []
+    for name, data in build_lab_images(rows).items():
+        path = data_dir / "lab" / name
+        _write(path, data)
+        kind, header, expected = LAB_EXPECTATIONS[name]
+        shown = f' header="{header}"' if header else ""
+        print(f"lab/{name:<24} {len(data):>6} B  kind={kind}{shown}  -> {expected}")
+        written.append(path)
+    return written
+
+
 def verify(data_dir: Path) -> list:
     """Re-normalize every pinned fixture through the live replay loader."""
     report = []
@@ -500,15 +702,32 @@ def verify(data_dir: Path) -> list:
     return report
 
 
+def lab_images_only(data_dir: Path) -> int:
+    """Rewrite data/lab/ from the pinned presets: no network, no raw payloads."""
+    presets = _load_json(data_dir / "presets.json") or {}
+    fog = (presets.get("presets") or {}).get("delhi-fog") or {}
+    rows = (fog.get("telemetry") or {}).get("rows") or []
+    if not rows:
+        raise FixtureError("data/presets.json has no delhi-fog telemetry rows")
+    _write(data_dir / "lab" / "sample.csv", build_sample_csv(rows).encode("utf-8"))
+    print(f"lab/sample.csv            {len(rows)} rows")
+    write_lab_images(data_dir, rows)
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data-dir", default=None, help="override the data directory")
     parser.add_argument("--dry-run", action="store_true",
                         help="no network: rebuild derived files from pinned payloads")
     parser.add_argument("--force", action="store_true", help="re-fetch pinned payloads")
+    parser.add_argument("--lab-images", action="store_true",
+                        help="write only the lab CSV and screenshots from pinned presets")
     args = parser.parse_args(argv)
 
     data_dir = Path(args.data_dir).resolve() if args.data_dir else DATA_DIR
+    if args.lab_images:
+        return lab_images_only(data_dir)
     network = not args.dry_run
     previous = _load_json(data_dir / "manifest.json") or {}
     fetched_at = utc_stamp()
@@ -638,6 +857,7 @@ def main(argv=None) -> int:
     fog_preset = presets["delhi-fog"]
     _write(data_dir / "lab" / "sample.csv",
            build_sample_csv(fog_preset["telemetry"]["rows"]).encode("utf-8"))
+    write_lab_images(data_dir, fog_preset["telemetry"]["rows"])
 
     print(f"data dir: {data_dir}")
     print(f"fog-weather.json   {len(fog_raw):>7} B  sha256 {sha256_hex(fog_raw)[:16]}")
@@ -665,4 +885,5 @@ if __name__ == "__main__":
     except FixtureError as error:
         print(f"fixtures: {error}", file=sys.stderr)
         raise SystemExit(1) from None
+
 

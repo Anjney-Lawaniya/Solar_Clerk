@@ -560,8 +560,8 @@ ACTION_TEXT = {
         "आज रात कोई तत्काल कार्रवाई नहीं।",
     ),
     "NEEDS_INPUT": (
-        "Add ratings and a reading source to get an action.",
-        "कार्रवाई पाने के लिए रेटिंग और रीडिंग स्रोत जोड़ें।",
+        "Some inputs are missing, so there is no action to recommend yet.",
+        "कुछ जानकारियाँ अनुपलब्ध हैं, इसलिए अभी कोई कार्रवाई सुझाई नहीं जा सकती।",
     ),
 }
 
@@ -892,3 +892,4 @@ def _result(call) -> GateResult:
 
 if __name__ == "__main__":
     raise SystemExit(_selfcheck())
+

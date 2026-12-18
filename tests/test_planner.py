@@ -298,6 +298,12 @@ def test_csv_rejects_decimal_commas_and_bad_rows():
     with raises(ContractError) as info:
         parse_csv("date,energy_kwh\n2026-12-10,12,4\n", ac_kw=3.0, dc_kwp=3.0)
     assert info.value.reason == "INVALID_SCHEMA"
+    assert "decimal commas" in info.value.message.lower()
+
+    # A genuine third column keeps the column-count message, not the decimal one.
+    with raises(ContractError) as info:
+        parse_csv("date,energy_kwh\n2026-12-10,12.4,7\n", ac_kw=3.0, dc_kwp=3.0)
+    assert info.value.message == "Expected exactly two columns."
 
     with raises(ContractError) as info:
         parse_csv("date,energy_kwh\n2026-12-11,12.0\n2026-12-10,11.0\n", ac_kw=3.0, dc_kwp=3.0)
@@ -958,3 +964,4 @@ if __name__ == "__main__":
                 failures += 1
                 print(f"FAIL {name}: {error}")
     raise SystemExit(1 if failures else 0)
+
