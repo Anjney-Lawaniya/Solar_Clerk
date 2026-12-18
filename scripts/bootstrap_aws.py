@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Solar_Clerk/scripts/bootstrap_aws.py
 # py -3.12 scripts/bootstrap_aws.py --localstack --verify
+# py -3.12 scripts/bootstrap_aws.py --localstack --deploy-worker --verify
 # py -3.12 scripts/bootstrap_aws.py --profile solar-clerk --region ap-south-1 --worker-arn arn:...
 # py -3.12 scripts/bootstrap_aws.py --dry-run
 """Create or verify the three resources deploy.py does not make (ROADMAP.md section 4).
@@ -12,13 +13,18 @@ and the Standard ``solar-clerk-import-demo`` machine built from
 missing, so a rerun changes nothing.
 
 ``--localstack`` targets ``AWS_ENDPOINT_URL`` with dummy credentials; a live run
-takes ``--profile`` and ``--region``. IAM, the two Lambdas, API Gateway and Amplify
-stay console steps.
+takes ``--profile`` and ``--region``. ``--deploy-worker`` is the LocalStack path that
+puts a real function behind the workflow: it builds the under-100 KB archive through
+``scripts/deploy.py``, creates or updates ``solar-clerk-import`` from it, and wires
+that function's ARN into the ASL before the machine is created. With ``--verify`` it
+then runs one real execution from a staged image to the refusal the workflow is
+supposed to produce. IAM, the API Lambda, API Gateway and Amplify stay console steps.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import secrets
@@ -34,6 +40,18 @@ BUCKET_PREFIX, TABLE_NAME = "solar-clerk-demo-", "solar-clerk-demo"
 STATE_MACHINE, IMPORT_PREFIX = "solar-clerk-import-demo", "imports/"
 LOCALSTACK_URL, LOCALSTACK_ACCOUNT = "http://localhost:4566", "000000000000"
 LOCALSTACK_WORKER = "arn:aws:lambda:ap-south-1:000000000000:function:solar-clerk-import"
+# Inside a Lambda container the host LocalStack is not on localhost, so the function
+# gets the documented container-side name rather than the script's endpoint.
+LOCALSTACK_CONTAINER_URL = "http://localhost.localstack.cloud:4566"
+WORKER_FUNCTION = "solar-clerk-import"
+WORKER_HANDLER = "backend.import_worker.handler"
+WORKER_RUNTIME = "python3.12"
+WORKER_TIMEOUT_S, WORKER_MEMORY_MB = 30, 256
+GATE_REFUSED, REFUSED_ERROR = "GateRefused", "ImportNotReady"
+VERIFY_POLL_S, VERIFY_TIMEOUT_S = 2, 90
+VERIFY_PNG = base64.b64decode(   # a real 1x1 PNG: the gate sniffs the bytes it gets
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/"
+    "q842iQAAAABJRU5ErkJggg==")
 PUBLIC_BLOCK = {"BlockPublicAcls": True, "IgnorePublicAcls": True,
                 "BlockPublicPolicy": True, "RestrictPublicBuckets": True}
 ENCRYPTION = {"Rules": [{"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}]}
@@ -148,6 +166,166 @@ def verify(s3, table, sfn, bucket, arn):
           + str(len(json.loads(detail["definition"])["States"])) + " states")
 
 
+def load_deploy():
+    """Import scripts/deploy.py as a module; scripts/ is a folder, not a package."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "solar_clerk_deploy", ROOT / "scripts" / "deploy.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def worker_archive(path=None, stage="demo") -> Path:
+    """Build the archive through deploy.py, or verify the one passed with --worker-zip.
+
+    Either way the 100 KB build gate and the allowlist are the deploy script's, not a
+    second copy of them, so the function can never carry an unvetted archive.
+    """
+    deploy = load_deploy()
+    if path:
+        target = Path(path)
+        if not target.is_file():
+            raise SystemExit("no such archive: " + str(target))
+    else:
+        target = deploy.build(deploy.DIST / ("solar-clerk-" + stage + "-build.zip"))
+    if deploy.report(target, deploy.verify(target)):
+        raise SystemExit("the worker archive fails the 100 KB build gate")
+    return target
+
+
+def worker_environment(bucket, args) -> dict:
+    """LocalStack storage, the template gate and no model inside the stdlib container."""
+    return {"Variables": {
+        "STORE_BACKEND": "dynamo",
+        "TABLE_NAME": TABLE_NAME,
+        "DATA_BUCKET": bucket,
+        "AWS_REGION": args.region,
+        "STORE_REGION": args.region,
+        "AWS_ENDPOINT_URL": LOCALSTACK_CONTAINER_URL,
+        "AI_ENABLED": "false",
+    }}
+
+
+def worker_store(bucket, region):
+    """The same dynamo Store the function uses, so the verify stages through it."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from backend.store import Store
+
+    return Store("dynamo", table_name=TABLE_NAME, bucket=bucket, region=region)
+
+
+def ensure_worker(lam, role, archive, bucket, args) -> str:
+    """Create or update the import function from the built archive; return its ARN."""
+    code = {"ZipFile": Path(archive).read_bytes()}
+    config = {"Runtime": WORKER_RUNTIME, "Handler": WORKER_HANDLER, "Role": role,
+              "Timeout": WORKER_TIMEOUT_S, "MemorySize": WORKER_MEMORY_MB,
+              "Environment": worker_environment(bucket, args)}
+    try:
+        lam.get_function(FunctionName=WORKER_FUNCTION)
+    except Exception as error:
+        if not missing(error, "ResourceNotFoundException", "404"):
+            raise
+        lam.create_function(FunctionName=WORKER_FUNCTION, Code=code,
+                            PackageType="Zip", **config)
+        lam.get_waiter("function_active_v2").wait(FunctionName=WORKER_FUNCTION)
+        action = "created"
+    else:
+        lam.update_function_code(FunctionName=WORKER_FUNCTION, **code)
+        lam.get_waiter("function_updated_v2").wait(FunctionName=WORKER_FUNCTION)
+        lam.update_function_configuration(FunctionName=WORKER_FUNCTION, **config)
+        lam.get_waiter("function_updated_v2").wait(FunctionName=WORKER_FUNCTION)
+        action = "updated"
+    arn = lam.get_function(FunctionName=WORKER_FUNCTION)["Configuration"]["FunctionArn"]
+    print("PASS lambda " + WORKER_FUNCTION + ": " + action + ", " + WORKER_RUNTIME
+          + ", " + WORKER_HANDLER + ", " + str(len(code["ZipFile"])) + " bytes, AI off")
+    return arn
+
+
+def await_execution(sfn, execution_arn) -> tuple:
+    """Poll to a terminal status, then read which states ran and which error ended it."""
+    deadline = time.time() + VERIFY_TIMEOUT_S
+    while True:
+        detail = sfn.describe_execution(executionArn=execution_arn)
+        if detail.get("status") != "RUNNING":
+            break
+        if time.time() >= deadline:
+            raise SystemExit("verify: still RUNNING after " + str(VERIFY_TIMEOUT_S)
+                             + "s: " + execution_arn)
+        time.sleep(VERIFY_POLL_S)
+    events = sfn.get_execution_history(executionArn=execution_arn,
+                                       maxResults=1000).get("events", [])
+    facts = {"entered": [], "exited": [], "error": None}
+    for event in events:
+        details = next((value for name, value in event.items()
+                        if name.endswith("EventDetails") and isinstance(value, dict)), {})
+        if event.get("type") == "stateEntered":
+            facts["entered"].append(details.get("name"))
+        elif event.get("type") == "stateExited":
+            facts["exited"].append(details.get("name"))
+        elif event.get("type") in ("TaskFailed", "LambdaFunctionFailed"):
+            facts["error"] = details.get("error") or facts["error"]
+    return detail, facts
+
+
+def verify_worker(s3, sfn, store, bucket, arn) -> None:
+    """One real execution from a staged image through the workflow to its refusal.
+
+    The import function runs with ``AI_ENABLED=false``, so the deterministic gate must
+    refuse the job and raise ``GateRefused``. ``Refused`` is a ``Fail`` state, so a
+    correct run ends FAILED with ``ImportNotReady`` and the history shows
+    ``ExtractAndGate`` handing over to ``Refused``; a SUCCEEDED execution would mean
+    the gate let something through, which is the one thing it must never do here.
+    """
+    session = str(uuid.uuid4())
+    import_id = "imp_" + uuid.uuid4().hex[:12]
+    store.create_import(session, import_id, object_key="", mime="image/png",
+                        byte_size=len(VERIFY_PNG))
+    key = store.stage_image(import_id, VERIFY_PNG, "image/png")
+    if store.load_image(key) != VERIFY_PNG:
+        raise SystemExit("verify: the staged image did not read back from " + bucket)
+    print("PASS verify staged " + key + ": " + str(len(VERIFY_PNG))
+          + " bytes in S3, PENDING row in DynamoDB")
+    started = sfn.start_execution(
+        stateMachineArn=arn, name=import_id,
+        input=json.dumps({"import_id": import_id, "object_key": key,
+                          "dc_kwp": 3, "ac_kw": 3}, separators=(",", ":")))
+    execution_arn = started["executionArn"]
+    detail, facts = await_execution(sfn, execution_arn)
+    if facts["error"] != GATE_REFUSED:
+        raise SystemExit("verify: ExtractAndGate ended with " + str(facts["error"])
+                         + ", not " + GATE_REFUSED + ": " + execution_arn)
+    if "ExtractAndGate" not in facts["exited"] or "Refused" not in facts["entered"]:
+        raise SystemExit("verify: the GateRefused catch did not reach Refused, states "
+                         + str(facts["entered"]) + ": " + execution_arn)
+    if detail.get("status") != "FAILED" or detail.get("error") != REFUSED_ERROR:
+        raise SystemExit("verify: expected FAILED/" + REFUSED_ERROR + ", got "
+                         + str(detail.get("status")) + "/" + str(detail.get("error"))
+                         + ": " + execution_arn)
+    row = store.get_import(session, import_id)
+    if row.get("status") != "REFUSED" or row.get("reason") != "AI_UNAVAILABLE":
+        raise SystemExit("verify: the worker stored " + str(row.get("status")) + "/"
+                         + str(row.get("reason")) + ", not REFUSED/AI_UNAVAILABLE")
+    print("PASS verify worker stored REFUSED/AI_UNAVAILABLE for " + import_id)
+    if not object_gone(s3, bucket, key):
+        raise SystemExit("verify: the staged image is still in S3: " + key)
+    print("PASS verify worker deleted " + key + " in its finally block")
+    print("PASS verify step functions execution " + execution_arn + ": ExtractAndGate"
+          " -> Refused via the " + GATE_REFUSED + " catch, " + str(detail.get("status"))
+          + "/" + str(detail.get("error")))
+
+
+def object_gone(s3, bucket, key) -> bool:
+    """A deleted staged image answers a head call with a typed not-found."""
+    try:
+        s3.head_object(Bucket=bucket, Key=key)
+    except Exception as error:
+        return missing(error, "404", "NoSuchKey", "NotFound")
+    return False
+
+
 def env_block(bucket, arn, args, endpoint):
     """Copy-pasteable PowerShell for `python -m backend.api --serve` on what we built."""
     env = [("AWS_REGION", args.region), ("STORE_BACKEND", "dynamo"),
@@ -159,7 +337,7 @@ def env_block(bucket, arn, args, endpoint):
                 ("AWS_SECRET_ACCESS_KEY", "test")]
     env += {"strands": [("AI_ENABLED", "true"), ("AI_BACKEND", "strands"),
                         ("OLLAMA_HOST", "http://127.0.0.1:11434"),
-                        ("OLLAMA_MODEL", "llama3.2")],
+                        ("OLLAMA_MODEL", "qwen3-vl:4b-instruct")],
             "nova": [("AI_ENABLED", "true"), ("AI_BACKEND", "nova"),
                      ("BEDROCK_REGION", args.region),
                      ("BEDROCK_MODEL_ID", "apac.amazon.nova-lite-v1:0")],
@@ -178,10 +356,18 @@ def main(argv=None) -> int:
     parser.add_argument("--worker-arn", default=None, help="solar-clerk-import function ARN")
     parser.add_argument("--role-arn", default=None, help="Step Functions execution role")
     parser.add_argument("--ai", choices=("off", "strands", "nova"), default=None)
+    parser.add_argument("--deploy-worker", action="store_true",
+                        help="LocalStack: build the ZIP, create or update the import "
+                             "Lambda and wire its ARN into the state machine")
+    parser.add_argument("--worker-zip", default=None,
+                        help="use this archive instead of building one with deploy.py")
+    parser.add_argument("--stage", default="demo", help="archive stage name to build")
     parser.add_argument("--verify", action="store_true", help="real round trips, then describe")
     parser.add_argument("--dry-run", action="store_true", help="parse and print, no AWS calls")
     args = parser.parse_args(argv)
     args.ai = args.ai or ("strands" if args.localstack else "off")
+    if args.deploy_worker and not args.localstack:
+        raise SystemExit("--deploy-worker is the LocalStack path: add --localstack")
     endpoint = os.environ.get("AWS_ENDPOINT_URL") or (
         LOCALSTACK_URL if args.localstack else None)
     worker = args.worker_arn or (LOCALSTACK_WORKER if args.localstack else "")
@@ -190,6 +376,12 @@ def main(argv=None) -> int:
         print("dry run: " + ASL_PATH.name + " parses, worker " + worker)
         print("dry run: would create " + BUCKET_PREFIX + (args.suffix or "<random>") + ", "
               + TABLE_NAME + ", " + STATE_MACHINE)
+        if args.deploy_worker:
+            print("dry run: would build the archive through scripts/deploy.py, create or "
+                  "update " + WORKER_FUNCTION + " (" + WORKER_RUNTIME + ", "
+                  + WORKER_HANDLER + ") and wire its ARN into " + STATE_MACHINE)
+            print("dry run: worker env " + json.dumps(
+                worker_environment("<bucket>", args)["Variables"], sort_keys=True))
         print(env_block(BUCKET_PREFIX + (args.suffix or "<suffix>"),
                         "arn:aws:states:" + args.region + ":<account>:stateMachine:"
                         + STATE_MACHINE, args, endpoint))
@@ -214,9 +406,21 @@ def main(argv=None) -> int:
     try:
         bucket = ensure_bucket(s3, args.suffix)
         ensure_table(ddb)
+        if args.deploy_worker:
+            archive = worker_archive(args.worker_zip, args.stage)
+            worker = ensure_worker(session.client("lambda", endpoint_url=endpoint),
+                                   role, archive, bucket, args)
         arn = ensure_state_machine(sfn, worker, role)
+        if args.deploy_worker:
+            print("PASS worker arn " + worker + " wired into " + STATE_MACHINE
+                  + " (" + arn + ")")
         if args.verify:
             verify(s3, table, sfn, bucket, arn)
+            if args.deploy_worker:
+                # store.py builds its own clients, so the script's endpoint travels
+                # in the environment variable boto3 reads for every service.
+                os.environ["AWS_ENDPOINT_URL"] = str(endpoint)
+                verify_worker(s3, sfn, worker_store(bucket, args.region), bucket, arn)
     except EndpointConnectionError:
         raise SystemExit("no AWS endpoint at " + str(endpoint or args.region)
                          + ": start LocalStack or set AWS_ENDPOINT_URL") from None

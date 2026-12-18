@@ -165,11 +165,70 @@ def refused(callable_, reason):
     return caught.value.reason == reason
 
 
+def model_answer(text, stop="end_turn") -> dict:
+    """The Converse envelope a model returns, for the fakes below."""
+    return {"stopReason": stop,
+            "output": {"message": {"content": [{"text": text}]}}}
+
+
 def fake_model(text, stop="end_turn"):
-    return lambda prompt, max_tokens, schema=None: {
-        "stopReason": stop,
-        "output": {"message": {"content": [{"text": text}]}},
-    }
+    return lambda prompt, max_tokens, schema=None: model_answer(text, stop)
+
+
+@contextmanager
+def fake_bedrock(answer, *, error=None, seen=None):
+    """Stand in for boto3's bedrock-runtime; the SDK is not a test dependency."""
+    seen = {} if seen is None else seen
+    boto3 = types.ModuleType("boto3")
+    botocore = types.ModuleType("botocore")
+    config_module = types.ModuleType("botocore.config")
+
+    class FakeConfig:
+        def __init__(self, **settings):
+            seen["config"] = settings
+
+    class FakeClient:
+        def converse(self, **payload):
+            seen["payload"] = payload
+            if error is not None:
+                raise error
+            return answer
+
+    def client(name, **settings):
+        seen["client"] = dict(settings, name=name)
+        return FakeClient()
+
+    boto3.client = client
+    config_module.Config = FakeConfig
+    botocore.config = config_module
+    names = ("boto3", "botocore", "botocore.config")
+    saved = {name: sys.modules.get(name) for name in names}
+    sys.modules.update({"boto3": boto3, "botocore": botocore,
+                        "botocore.config": config_module})
+    try:
+        yield seen
+    finally:
+        for name, module in saved.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
+
+
+def content_text(content) -> str:
+    """The text an Agent call carries, whether it is a string or content blocks."""
+    if isinstance(content, str):
+        return content
+    return "".join(str(block.get("text") or "") for block in content
+                   if isinstance(block, dict))
+
+
+def image_blocks(content) -> list:
+    """Every image content block in one Agent call's content."""
+    if isinstance(content, str):
+        return []
+    return [block["image"] for block in content
+            if isinstance(block, dict) and isinstance(block.get("image"), dict)]
 
 
 # --------------------------------------------------------------------------- #
@@ -291,6 +350,41 @@ def test_gate_template_mode_refuses_without_calling_a_model():
     assert result.status == ai_gate.REFUSED and result.reason == "AI_UNAVAILABLE"
 
 
+def test_nova_extraction_sends_the_screenshot_as_an_image_block():
+    """A text-only prompt to a vision model is the bug this test pins shut."""
+    saved = {name: os.environ.get(name) for name in ("BEDROCK_REGION", "BEDROCK_MODEL_ID")}
+    os.environ.update({"BEDROCK_REGION": "ap-south-1",
+                       "BEDROCK_MODEL_ID": "apac.amazon.nova-lite-v1:0"})
+    try:
+        with fake_bedrock(model_answer(json.dumps(TABLE))) as seen:
+            result = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0,
+                                     backend="nova", today=TODAY)
+        assert result.status == ai_gate.REVIEW_REQUIRED
+        content = seen["payload"]["messages"][0]["content"]
+        assert content[0] == {"text": ai_gate.EXTRACTION_PROMPT}
+        assert image_blocks(content) == [{"format": "png", "source": {"bytes": PNG}}]
+        assert seen["payload"]["inferenceConfig"]["temperature"] == 0
+
+        with fake_bedrock(model_answer(json.dumps(TABLE))) as seen:
+            ai_gate.extract(JPEG, "image/jpeg", dc_kwp=3.0, ac_kw=3.0,
+                            backend="nova", today=TODAY)
+        assert image_blocks(seen["payload"]["messages"][0]["content"]) == [
+            {"format": "jpeg", "source": {"bytes": JPEG}}]
+
+        with fake_bedrock(model_answer(json.dumps(TABLE))) as seen:
+            refused_bytes = ai_gate.extract(b"GIF89a" + PNG, None, dc_kwp=3.0, ac_kw=3.0,
+                                            backend="nova", today=TODAY)
+        assert refused_bytes.status == ai_gate.REFUSED
+        assert refused_bytes.reason == "INVALID_SCHEMA"
+        assert "payload" not in seen       # the model is never called on bad bytes
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
 def test_brief_accepts_only_allowlisted_ids_in_both_languages():
     fixed = ai_gate.build_brief(LEDGER, backend="template")
     assert fixed.style == "fixed" and fixed.en and fixed.hi
@@ -334,8 +428,9 @@ def fake_strands(answer, *, error=None, seen=None):
             seen["model"] = model
             seen["callback_handler"] = callback_handler
 
-        def __call__(self, prompt):
-            seen["prompt"] = prompt
+        def __call__(self, content):
+            seen["content"] = content
+            seen["prompt"] = content_text(content)
             if error is not None:
                 raise error
             return answer
@@ -389,6 +484,61 @@ def test_strands_extraction_is_judged_by_the_same_gate():
         prose = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0,
                                 backend="strands", today=TODAY)
     assert prose.status == ai_gate.REFUSED and prose.reason == "INVALID_SCHEMA"
+
+
+def test_strands_extraction_sends_the_screenshot_as_an_image_block():
+    """The Ollama path carries the real bytes too, and the brief stays text-only."""
+    saved = os.environ.get("OLLAMA_MODEL")
+    os.environ.pop("OLLAMA_MODEL", None)
+    try:
+        seen = {}
+        with fake_strands(json.dumps(TABLE), seen=seen):
+            result = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0,
+                                     backend="strands", today=TODAY)
+        assert result.status == ai_gate.REVIEW_REQUIRED and result.reason is None
+        content = seen["content"]
+        assert isinstance(content, list) and len(content) == 2
+        assert content[0]["text"].startswith(ai_gate.EXTRACTION_PROMPT)
+        assert image_blocks(content) == [{"format": "png", "source": {"bytes": PNG}}]
+        assert seen["config"]["model_id"] == "qwen3-vl:4b-instruct"
+
+        with fake_strands(json.dumps(TABLE)) as seen:
+            ai_gate.extract(JPEG, "image/jpeg", dc_kwp=3.0, ac_kw=3.0,
+                            backend="strands", today=TODAY)
+        assert image_blocks(seen["content"]) == [
+            {"format": "jpeg", "source": {"bytes": JPEG}}]
+
+        good = ('{"opener":"OBSERVED_GAP","action":"PRECHARGE_ADVISED",'
+                '"caveat":"SCENARIO_ONLY"}')
+        with fake_strands(good) as seen:
+            ai_gate.build_brief(LEDGER, backend="strands")
+        assert isinstance(seen["content"], str) and not image_blocks(seen["content"])
+    finally:
+        if saved is not None:
+            os.environ["OLLAMA_MODEL"] = saved
+
+
+def test_strands_unwraps_one_json_fence_without_relaxing_the_gate():
+    """Ollama sometimes fences a correct object; the schema and the gate still judge it."""
+    fenced = "```json\n" + json.dumps(TABLE) + "\n```"
+    with fake_strands(fenced):
+        result = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0,
+                                 backend="strands", today=TODAY)
+    assert result.status == ai_gate.REVIEW_REQUIRED and result.reason is None
+    wrong_header = json.loads(json.dumps(TABLE))
+    wrong_header["header_text"] = "Daily AC Power (kW)"
+    with fake_strands("```json\n" + json.dumps(wrong_header) + "\n```"):
+        refused_unit = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0,
+                                      backend="strands", today=TODAY)
+    assert refused_unit.status == ai_gate.REFUSED and refused_unit.reason == "UNIT_OR_METER"
+    with fake_strands("```json\nHere is the table: 12.4 kWh\n```"):
+        prose = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0,
+                                backend="strands", today=TODAY)
+    assert prose.status == ai_gate.REFUSED and prose.reason == "INVALID_SCHEMA"
+    with fake_strands("Here is the table: 12.4 kWh"):
+        bare = ai_gate.extract(PNG, "image/png", dc_kwp=3.0, ac_kw=3.0,
+                               backend="strands", today=TODAY)
+    assert bare.status == ai_gate.REFUSED and bare.reason == "INVALID_SCHEMA"
 
 
 def test_strands_brief_picks_only_allowlisted_phrase_ids():

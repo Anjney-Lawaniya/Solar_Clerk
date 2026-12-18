@@ -29,6 +29,20 @@ Backends, switched by ``AI_BACKEND`` and ``AI_ENABLED``:
               wrapped in the same Converse envelope, so one parser and one gate judge
               every model.
 
+Both model backends receive the screenshot itself: the validated bytes travel as one
+image content block next to the text prompt, with the format taken from the magic
+bytes, never from a filename or a declared MIME type. The bilingual brief stays
+text-only because it needs slots, not pixels.
+
+That one block shape is right for both backends, and it is not a Converse-only
+convention: it is also the Strands content-block form. ``strands.models.ollama``
+formats an ``{"image": {"format", "source": {"bytes"}}}`` block by handing
+``source["bytes"]`` straight to the ollama client's ``images`` list, which base64s raw
+bytes, so the Strands path takes inline bytes and needs no temporary file. The SDK
+accepts a content-block list from 0.3.0 on; below that, ``Agent`` takes a prompt
+string only. Provider failures keep their exception class name in the refusal note so
+a dead call says what died instead of only that something did.
+
 boto3 is imported inside the nova call only and the Strands SDK inside the strands
 call only, so the template path and every test here run with the standard library
 alone, and neither SDK can ever reach the Lambda ZIP.
@@ -55,7 +69,7 @@ AI_REV = "nova-lite-gate:v1"
 BACKENDS = ("template", "nova", "strands")
 MODEL_BACKENDS = ("nova", "strands")   # both answer in the Converse envelope
 STRANDS_HOST_DEFAULT = "http://127.0.0.1:11434"
-STRANDS_MODEL_DEFAULT = "llama3.2"
+STRANDS_MODEL_DEFAULT = "qwen3-vl:4b-instruct"
 DEFAULT_MAX_TOKENS = 700
 BRIEF_MAX_TOKENS = 200
 MAX_CANDIDATE_CHARS = 8192
@@ -98,6 +112,9 @@ PHOTO_MAGIC = {
     "image/png": (b"\x89PNG\r\n\x1a\n",),
     "image/jpeg": (b"\xff\xd8\xff",),
 }
+IMAGE_FORMATS = {"image/png": "png", "image/jpeg": "jpeg"}   # Converse image formats
+_FENCE_RE = re.compile(r"^```[ \t]*(?:json)?[ \t]*\r?\n?(.*?)\r?\n?```$",
+                       re.DOTALL | re.IGNORECASE)
 
 
 class GateError(Exception):
@@ -193,13 +210,15 @@ def _model_settings() -> tuple:
     return region, model_id
 
 
-def _strands_converse(prompt: str, *, max_tokens: int, schema=None):
+def _strands_converse(prompt: str, *, max_tokens: int, schema=None, image=None):
     """One bounded Strands Agents call against a local Ollama model.
 
     The SDK is imported here and nowhere else, so the Lambda ZIP never carries it and
     every other path still imports on a bare laptop. Ollama has no forced-tool mode
     here, so the schema travels in the prompt and ``parse_candidate`` refuses anything
-    that is not the exact object; the deterministic gate is untouched.
+    that is not the exact object; the deterministic gate is untouched. ``image`` is a
+    Converse image block, sent as the SDK's own multimodal content-block list so the
+    vision model actually sees the screenshot.
     """
     try:
         from strands import Agent
@@ -216,22 +235,33 @@ def _strands_converse(prompt: str, *, max_tokens: int, schema=None):
             temperature=0, top_p=0.1, max_tokens=int(max_tokens),
         )
         # callback_handler=None keeps the SDK's streamed chatter off stdout.
-        text = str(Agent(model=model, callback_handler=None)(prompt))
+        content = prompt if image is None else [{"text": prompt}, image]
+        text = _unwrap_fenced_object(str(Agent(model=model, callback_handler=None)(content)))
     except Exception as error:  # SDK and client errors carry no safe message
+        # The class name is the one fact that makes a dead call diagnosable, and it
+        # carries nothing from the image, the prompt or the answer.
         if "timeout" in f"{type(error).__name__} {error}".lower():
-            raise GateError("TIMEOUT") from None
-        raise GateError("AI_UNAVAILABLE") from None
+            raise GateError("TIMEOUT", "AI extraction timed out ("
+                            + type(error).__name__ + ").") from None
+        raise GateError("AI_UNAVAILABLE", "AI extraction unavailable ("
+                        + type(error).__name__ + ").") from None
     return {"stopReason": "end_turn",
             "output": {"message": {"content": [{"text": text}]}}}
 
 
 def _converse(prompt: str, *, max_tokens: int, schema=None, invoke=None,
-              backend: str = "nova"):
-    """One bounded model call. boto3 is imported here and nowhere else."""
+              backend: str = "nova", image=None):
+    """One bounded model call. boto3 is imported here and nowhere else.
+
+    ``image`` is the validated screenshot as a Converse image block, or ``None`` for a
+    text-only call such as the brief. The injected ``invoke`` seam keeps its three
+    arguments: it stands in for the model answer, not for the wire payload.
+    """
     if invoke is not None:
         return invoke(prompt, max_tokens, schema)
     if backend == "strands":
-        return _strands_converse(prompt, max_tokens=max_tokens, schema=schema)
+        return _strands_converse(prompt, max_tokens=max_tokens, schema=schema,
+                                 image=image)
     region, model_id = _model_settings()
     try:
         import boto3  # lazy: template mode never imports the SDK
@@ -243,9 +273,10 @@ def _converse(prompt: str, *, max_tokens: int, schema=None, invoke=None,
         config=Config(retries={"max_attempts": 1, "mode": "standard"},
                       connect_timeout=5, read_timeout=15),
     )
+    content = [{"text": prompt}] + ([image] if image is not None else [])
     payload = {
         "modelId": model_id,
-        "messages": [{"role": "user", "content": [{"text": prompt}]}],
+        "messages": [{"role": "user", "content": content}],
         "inferenceConfig": {"temperature": 0, "maxTokens": int(max_tokens), "topP": 0.1},
     }
     if schema is not None:
@@ -310,6 +341,33 @@ def validate_image(data: bytes, declared_mime: str | None = None) -> str:
 # --------------------------------------------------------------------------- #
 # Candidate schema
 # --------------------------------------------------------------------------- #
+
+
+def image_block(mime: str, data: bytes) -> dict:
+    """The one Converse image content block both backends send with the prompt."""
+    return {"image": {"format": IMAGE_FORMATS[mime], "source": {"bytes": bytes(data)}}}
+
+
+def _unwrap_fenced_object(text: str) -> str:
+    """Strip one ```json fence around an object, for the Strands adapter only.
+
+    Ollama models often wrap a correct object in a fenced block. Only the fence comes
+    off, and only when the inside is already one valid JSON object; every schema rule,
+    every allowlist and the fail-closed gate still run on the text that is returned.
+    """
+    if not isinstance(text, str):
+        return text
+    match = _FENCE_RE.match(text.strip())
+    if match is None:
+        return text
+    inner = match.group(1).strip()
+    if not (inner.startswith("{") and inner.endswith("}")):
+        return text
+    try:
+        json.loads(inner)
+    except ValueError:
+        return text
+    return inner
 
 
 def _strict_json(text: str) -> dict:
@@ -530,7 +588,8 @@ def extract(image_bytes: bytes, declared_mime: str | None, *, dc_kwp, ac_kw,
     }
     try:
         response = _converse(EXTRACTION_PROMPT, max_tokens=DEFAULT_MAX_TOKENS,
-                             schema=schema, invoke=invoke, backend=backend)
+                             schema=schema, invoke=invoke, backend=backend,
+                             image=image_block(mime, image_bytes))
         text = _response_text(response)
         candidate = parse_candidate(text)
         return gate_candidate(candidate, dc_kwp=dc_kwp, ac_kw=ac_kw, today=today,
