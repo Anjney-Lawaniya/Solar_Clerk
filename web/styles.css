@@ -1,0 +1,1056 @@
+/* Solar_Clerk/web/styles.css
+   Mobile-first shell for the Solar Clerk ledger. No framework, no imports.
+
+   Type: one stack that carries Devanagari and the rupee sign (U+20B9) on screen and
+   in a printed PDF, with tabular figures for every number so columns line up.
+
+   Colour: two themes. Provenance is never colour-only: each badge carries its word,
+   so a greyscale print and a colour-blind reader get the same information. */
+
+:root {
+  --font-sans:
+    "Noto Sans", "Noto Sans Devanagari", "Nirmala UI", "Mangal",
+    "Kohinoor Devanagari", "Noto Serif Devanagari", system-ui, -apple-system,
+    "Segoe UI", Roboto, "DejaVu Sans", Arial, sans-serif;
+  --font-mono: "Noto Sans Mono", "DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --ink: #17201c;
+  --ink-soft: #45514b;
+  --muted: #6b7a72;
+  --paper: #f7f8f6;
+  --panel: #ffffff;
+  --line: #d9dfda;
+  --line-strong: #b6c0b9;
+
+  --solar: #b8791a;
+  --solar-soft: #f2e3c8;
+  --soc: #2b6f8f;
+  --soc-soft: #d6e7ee;
+  --good: #2f6b46;
+  --warn: #9a5a12;
+  --urgent: #a3312a;
+  --replay: #4a5a86;
+  --replay-soft: #dfe4f2;
+  --simulated: #7b4a86;
+  --simulated-soft: #ecdfee;
+  --live: #1f6b4f;
+  --live-soft: #d8ebe2;
+
+  --radius: 10px;
+  --radius-sm: 6px;
+  --gap: 1rem;
+  --gap-lg: 1.5rem;
+  --measure: 68ch;
+  --shadow: 0 1px 2px rgb(23 32 28 / 8%), 0 8px 24px rgb(23 32 28 / 6%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e9efeb;
+    --ink-soft: #c3cec7;
+    --muted: #9aa8a0;
+    --paper: #101613;
+    --panel: #161d19;
+    --line: #2b3630;
+    --line-strong: #3d4a43;
+    --solar: #e0a548;
+    --solar-soft: #3a2d15;
+    --soc: #7ab6d3;
+    --soc-soft: #16303c;
+    --replay: #9fb0dd;
+    --replay-soft: #232b42;
+    --simulated: #cfa0d6;
+    --simulated-soft: #332238;
+    --live: #86ceb1;
+    --live-soft: #16302a;
+    --shadow: none;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.55;
+  text-underline-offset: 0.18em;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  font-size: clamp(1.5rem, 1.15rem + 1.6vw, 2.15rem);
+}
+
+h2 {
+  font-size: clamp(1.2rem, 1.05rem + 0.7vw, 1.5rem);
+}
+
+h3 {
+  font-size: 1.05rem;
+}
+
+p {
+  margin: 0 0 0.6rem;
+}
+
+a {
+  color: var(--soc);
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  padding: 0.05em 0.3em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--line) 55%, transparent);
+}
+
+/* Numbers never wobble between rows. */
+.num,
+.ledger td:not(:first-child),
+.facts dd.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 20;
+  padding: 0.6rem 1rem;
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 0 0 var(--radius-sm) 0;
+}
+
+.skip-link:focus {
+  left: 0;
+}
+
+:where(a, button, input, summary):focus-visible {
+  outline: 2px solid var(--soc);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Header                                                                    */
+/* ------------------------------------------------------------------------- */
+
+.site-header {
+  display: grid;
+  gap: var(--gap-lg);
+  padding: var(--gap-lg) var(--gap) var(--gap);
+  max-width: 78rem;
+  margin: 0 auto;
+}
+
+@media (min-width: 64rem) {
+  .site-header {
+    grid-template-columns: minmax(0, 1.6fr) minmax(18rem, 1fr);
+    grid-template-areas:
+      "title provenance"
+      "nav nav";
+    align-items: start;
+    column-gap: var(--gap-lg);
+    row-gap: var(--gap);
+  }
+
+  .site-header__title {
+    grid-area: title;
+  }
+
+  .provenance {
+    grid-area: provenance;
+  }
+
+  .site-nav {
+    grid-area: nav;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--line);
+  }
+}
+
+.wordmark {
+  margin: 0 0 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.lede {
+  max-width: var(--measure);
+  color: var(--ink-soft);
+  margin-top: 0.6rem;
+}
+
+.provenance {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: var(--gap);
+}
+
+.provenance__label {
+  margin: 0 0 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.badge-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.badge-list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.55rem;
+  align-items: start;
+}
+
+.provenance__run {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.9rem 0 0;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+/* Provenance badges: word first, colour second. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.badge::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.badge--replay {
+  color: var(--replay);
+  background: var(--replay-soft);
+}
+
+.badge--simulated {
+  color: var(--simulated);
+  background: var(--simulated-soft);
+}
+
+.badge--live {
+  color: var(--live);
+  background: var(--live-soft);
+}
+
+.badge--idle {
+  color: var(--muted);
+  background: transparent;
+  border-style: dashed;
+}
+
+.site-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.92rem;
+}
+
+.site-nav a {
+  display: inline-block;
+  padding: 0.3rem 0.1rem;
+  color: var(--ink-soft);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+.site-nav a:hover,
+.site-nav a:focus-visible {
+  color: var(--ink);
+  border-bottom-color: var(--solar);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Panels                                                                    */
+/* ------------------------------------------------------------------------- */
+
+main {
+  display: grid;
+  gap: var(--gap-lg);
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 0 var(--gap) var(--gap-lg);
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  scroll-margin-top: 1rem;
+}
+
+.panel__header {
+  padding: var(--gap) var(--gap) 0;
+}
+
+.panel__note {
+  max-width: var(--measure);
+  margin: 0.45rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.94rem;
+}
+
+.panel__body {
+  display: grid;
+  gap: var(--gap);
+  padding: var(--gap);
+}
+
+.panel__body--split {
+  gap: var(--gap);
+}
+
+@media (min-width: 52rem) {
+  .panel__body--split {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Controls                                                                  */
+/* ------------------------------------------------------------------------- */
+
+.control-group {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.control-group legend {
+  padding: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.button-row {
+  display: grid;
+  gap: 0.5rem;
+}
+
+@media (min-width: 34rem) {
+  .button-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 60rem) {
+  .button-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.button-row--tight {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.button {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.7rem 0.85rem;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: var(--solar);
+  background: color-mix(in srgb, var(--solar-soft) 40%, var(--paper));
+}
+
+.button--primary {
+  border-color: var(--solar);
+  background: color-mix(in srgb, var(--solar-soft) 65%, var(--paper));
+}
+
+.button__title {
+  font-weight: 650;
+}
+
+.button__hint {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.field--inline {
+  grid-template-columns: minmax(0, max-content) minmax(5rem, 8rem);
+  justify-content: start;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.field__label {
+  font-weight: 600;
+}
+
+.field__hint {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.field__input {
+  font: inherit;
+  padding: 0.45rem 0.55rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.field__input--short {
+  max-width: 8rem;
+}
+
+.status {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  font-size: 0.92rem;
+  color: var(--ink-soft);
+  background: var(--paper);
+  border-left: 3px solid var(--line-strong);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.status[data-state="error"] {
+  border-left-color: var(--urgent);
+  color: var(--urgent);
+}
+
+.status[data-state="busy"] {
+  border-left-color: var(--solar);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Waterfall                                                                 */
+/* ------------------------------------------------------------------------- */
+
+.waterfall-figure,
+.chart {
+  margin: 0;
+}
+
+.waterfall-figure figcaption,
+.chart figcaption {
+  margin-bottom: 0.6rem;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.waterfall {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waterfall__step {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 8rem) minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  align-items: center;
+  font-size: 0.92rem;
+}
+
+.waterfall__label {
+  color: var(--ink-soft);
+}
+
+.waterfall__bar {
+  display: block;
+  height: 0.85rem;
+  background: color-mix(in srgb, var(--line) 60%, transparent);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.waterfall__fill {
+  display: block;
+  height: 100%;
+  width: var(--share, 0%);
+  background: linear-gradient(90deg, var(--solar), color-mix(in srgb, var(--solar) 55%, var(--soc)));
+  border-radius: 999px;
+}
+
+.waterfall__step--total .waterfall__fill {
+  background: var(--soc);
+}
+
+.waterfall__value {
+  min-width: 4.5rem;
+  text-align: right;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Ledger tables                                                             */
+/* ------------------------------------------------------------------------- */
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.ledger {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.ledger caption {
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+  font-size: 0.85rem;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+
+.ledger th,
+.ledger td {
+  padding: 0.5rem 0.7rem;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.ledger th:first-child,
+.ledger td:first-child {
+  text-align: left;
+}
+
+.ledger thead th {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--paper);
+}
+
+.ledger tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ledger .empty {
+  text-align: left;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.ledger--compact th,
+.ledger--compact td {
+  padding: 0.4rem 0.6rem;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Facts and cards                                                           */
+/* ------------------------------------------------------------------------- */
+
+.facts {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+}
+
+@media (min-width: 40rem) {
+  .facts {
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  }
+}
+
+.facts__item {
+  padding: 0.55rem 0.65rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.facts dt {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0.2rem 0 0;
+  font-weight: 600;
+}
+
+.facts--compact dd {
+  font-weight: 600;
+}
+
+.card {
+  padding: var(--gap);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.card h3 {
+  margin-bottom: 0.7rem;
+}
+
+.fineprint {
+  margin: 0.7rem 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------------------- */
+/* SVG charts                                                                */
+/* ------------------------------------------------------------------------- */
+
+.chart__svg {
+  display: block;
+  width: 100%;
+  height: clamp(11rem, 26vw, 15rem);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.chart__grid line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.chart__axis line {
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+}
+
+.chart__axis text {
+  fill: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
+}
+
+.chart__series .series-nominal {
+  fill: none;
+  stroke: var(--solar);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart__series .series-low {
+  fill: none;
+  stroke: var(--solar);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  opacity: 0.75;
+}
+
+.chart__series .series-soc {
+  fill: none;
+  stroke: var(--soc);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.chart__series .series-rain {
+  fill: var(--soc-soft);
+  stroke: none;
+  opacity: 0.5;
+}
+
+.chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+}
+
+.chart__legend li {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.swatch {
+  width: 0.9rem;
+  height: 0.35rem;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.swatch--nominal {
+  background: var(--solar);
+}
+
+.swatch--low {
+  background: repeating-linear-gradient(90deg, var(--solar) 0 3px, transparent 3px 6px);
+}
+
+.swatch--soc {
+  background: var(--soc);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Brief, evidence and the installer sheet                                   */
+/* ------------------------------------------------------------------------- */
+
+.brief {
+  display: grid;
+  gap: 0.4rem;
+  padding: var(--gap);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.brief__line {
+  margin: 0;
+  max-width: var(--measure);
+}
+
+.brief__line--hi {
+  color: var(--ink-soft);
+}
+
+.installer-sheet {
+  display: grid;
+  gap: 0.8rem;
+  padding: var(--gap);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.installer-sheet__header h3 {
+  font-size: 1rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.installer-sheet__meta {
+  margin: 0.3rem 0 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.installer-sheet__action {
+  padding: 0.6rem 0.7rem;
+  border-left: 4px solid var(--urgent);
+  background: var(--paper);
+}
+
+.installer-sheet__label {
+  margin: 0;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.installer-sheet__value {
+  margin: 0.15rem 0 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.installer-sheet__reason {
+  margin: 0.2rem 0 0;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+.installer-sheet__facts {
+  display: grid;
+  gap: 0.4rem 1rem;
+  margin: 0;
+}
+
+@media (min-width: 40rem) {
+  .installer-sheet__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.installer-sheet__facts dt {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.installer-sheet__facts dd {
+  margin: 0.1rem 0 0.5rem;
+  font-weight: 600;
+}
+
+.installer-sheet__brief {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.installer-sheet__brief p {
+  margin: 0;
+}
+
+.installer-sheet__footer {
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.site-footer {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 0 var(--gap) var(--gap-lg);
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Print: one clean installer escalation sheet                               */
+/* ------------------------------------------------------------------------- */
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 14mm;
+  }
+
+  :root {
+    --ink: #000000;
+    --ink-soft: #1a1a1a;
+    --muted: #333333;
+    --paper: #ffffff;
+    --panel: #ffffff;
+    --line: #999999;
+    --line-strong: #000000;
+    --solar: #6b4a00;
+    --soc: #1b3f52;
+    --replay: #2b3352;
+    --replay-soft: #e6e8f0;
+    --simulated: #45264b;
+    --simulated-soft: #efe6f1;
+    --live: #123c2d;
+    --live-soft: #e2ece7;
+  }
+
+  html,
+  body {
+    background: #ffffff;
+    color: #000000;
+    font-size: 10.5pt;
+    line-height: 1.35;
+  }
+
+  /* Everything that is not the sheet stays off the page. */
+  .skip-link,
+  .site-nav,
+  .no-print,
+  .site-footer,
+  .site-header__title .lede,
+  .provenance .badge-list,
+  .provenance__label,
+  .panel:not(#evidence),
+  #evidence > .panel__header,
+  #evidence .brief,
+  #evidence .button-row,
+  #evidence .table-wrap,
+  #evidence .panel__note {
+    display: none !important;
+  }
+
+  /* The provenance block prints as one quiet line, not a bordered box. */
+  .provenance {
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  .provenance__run {
+    margin: 0.4rem 0 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .site-header {
+    padding: 0 0 4mm;
+  }
+
+  main {
+    display: block;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .panel {
+    border: 0;
+    box-shadow: none;
+    background: #ffffff;
+  }
+
+  .panel__body {
+    display: block;
+    padding: 0;
+  }
+
+  /* The sheet itself: one page, black on white, both languages intact. */
+  .installer-sheet {
+    display: block;
+    padding: 0;
+    border: 0;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .installer-sheet__header {
+    border-bottom: 2px solid #000000;
+    padding-bottom: 2mm;
+    margin-bottom: 3mm;
+  }
+
+  .installer-sheet__header h3 {
+    font-size: 13pt;
+  }
+
+  .installer-sheet__meta {
+    color: #333333;
+  }
+
+  .installer-sheet__action {
+    border-left: 3pt solid #000000;
+    background: #f2f2f2;
+    padding: 2.5mm 3mm;
+    margin-bottom: 3mm;
+  }
+
+  .installer-sheet__value {
+    font-size: 12pt;
+  }
+
+  .installer-sheet__facts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2mm 6mm;
+    margin-bottom: 3mm;
+  }
+
+  .installer-sheet__facts dd {
+    margin-bottom: 0;
+  }
+
+  .installer-sheet__brief {
+    border-top: 1px solid #999999;
+    border-bottom: 1px solid #999999;
+    padding: 2.5mm 0;
+    margin-bottom: 2.5mm;
+    font-size: 10pt;
+  }
+
+  .installer-sheet__footer {
+    border-top: 0;
+    padding-top: 0;
+    font-size: 8.5pt;
+    color: #333333;
+  }
+
+  /* Devanagari and the rupee sign must survive the PDF, not just the screen. */
+  .installer-sheet__brief [lang="hi"],
+  [lang="hi"] {
+    font-family:
+      "Noto Sans Devanagari", "Nirmala UI", "Mangal", "Kohinoor Devanagari",
+      "Noto Sans", system-ui, sans-serif;
+    line-height: 1.55;
+  }
+
+  .badge {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    border-width: 1px;
+  }
+
+  a[href]::after {
+    content: "";
+  }
+}

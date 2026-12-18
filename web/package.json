@@ -1,0 +1,17 @@
+{
+  "name": "solar-clerk-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Solar Clerk single-page ledger: vanilla TypeScript, Vite, static HTML/CSS, SVG charts.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

@@ -72,6 +72,9 @@ SITE = {
 }
 
 # Section 5 sandbox battery and load; scenario values, not advice for a chemistry.
+# ``capacity_kwh`` here is the default for a custom CSV run (and the contract's own
+# example): at 5 kWh the 18:00-06:00 block is not carryable, so a user's own run keeps
+# LOAD_REDUCE reachable. Each preset overrides it with ``battery_kwh`` below.
 BATTERY = {
     "capacity_kwh": 5.0,
     "soc_pct": 60.0,
@@ -148,6 +151,11 @@ PROVIDER = {
 # gap = declared fraction of expected AC energy the synthetic reading does not show.
 PRESET_SPECS = {
     "delhi-fog": {
+        # The 5 kWh sandbox battery cannot carry the 18:00-06:00 block, so
+        # every preset used to lead with LOAD_REDUCE. 7.0 kWh is the smallest
+        # capacity whose outage is reachable at all; the fog day then needs a
+        # 96% onset charge, which is the preset's own headline.
+        "battery_kwh": 7.0,
         "fixture": "fog-weather",
         "clock": "2024-01-14T13:00:00+05:30",
         "soil": SOIL_FOG,
@@ -157,6 +165,10 @@ PRESET_SPECS = {
                           "mostly a modelled-weather loss, so the residual stays small.",
     },
     "delhi-dust": {
+        # June has a long solar day, so a larger battery needs no pre-charge;
+        # 11.5 kWh is the smallest capacity where the block is carried with a
+        # zero target, leaving the deferrable appliance as the real action.
+        "battery_kwh": 11.5,
         "fixture": "dust-weather",
         "clock": "2024-06-06T13:00:00+05:30",
         "soil": SOIL_DUST,
@@ -166,6 +178,9 @@ PRESET_SPECS = {
                           "needs the PM series and the known-clean anchor.",
     },
     "fault-sim": {
+        # Same fixture and clock as delhi-fog, so the same declared capacity:
+        # the injected two-day residual must stay the headline.
+        "battery_kwh": 7.0,
         "fixture": "fog-weather",
         "clock": "2024-01-14T13:00:00+05:30",
         "soil": SOIL_FOG,
@@ -175,6 +190,10 @@ PRESET_SPECS = {
                           "(section 8 fault-sim). Not matched site evidence.",
     },
     "clear-control": {
+        # January clear day; 12.0 kWh is the smallest capacity where the
+        # block needs no pre-charge, so the clean array reports an ordinary
+        # day instead of a load warning.
+        "battery_kwh": 12.0,
         "fixture": "fog-weather",
         "clock": "2024-01-15T13:00:00+05:30",
         "soil": SOIL_CLEAR,
@@ -387,7 +406,7 @@ def build_preset(preset_id: str, expected: dict) -> dict:
         "replay_fixture": spec["fixture"],
         "clock": spec["clock"],
         "site": dict(SITE),
-        "battery": dict(BATTERY),
+        "battery": dict(BATTERY, capacity_kwh=spec["battery_kwh"]),
         "load": {"base_hour_kwh": list(LOAD["base_hour_kwh"]), "flex": dict(LOAD["flex"])},
         "soil": dict(spec["soil"]),
         "tariff_inr_kwh": 8.0,
@@ -400,8 +419,29 @@ def build_preset(preset_id: str, expected: dict) -> dict:
         "healthy_reference": build_healthy_reference(expected),
         "provenance_tags": ["modeled_weather", "synthetic_pv"],
         "notes": [spec["telemetry_note"],
+                  f"Declared {spec['battery_kwh']:g} kWh battery for this preset: the "
+                  "5 kWh sandbox default cannot carry the 18:00-06:00 block.",
                   "Weather is modelled archive data, not a rooftop sensor."],
     }
+
+
+def _sources_with_kept_how(previous: dict, sources: list) -> list:
+    """Keep the recorded provenance of a source whose bytes did not change.
+
+    A ``--dry-run`` reads the pinned payloads instead of fetching them, so this run's
+    own ``how`` would say "pinned" for a file that was fetched once. The manifest is a
+    provenance record, not a log of the last run: unchanged bytes keep their history.
+    """
+    kept = {
+        source.get("role"): source
+        for source in (previous.get("sources") or ())
+        if isinstance(source, dict)
+    }
+    for source in sources:
+        before = kept.get(source["role"]) or {}
+        if before.get("sha256") == source["sha256"] and before.get("how"):
+            source["how"] = before["how"]
+    return sources
 
 
 def _entry(name, path, raw_path, url, payload_bytes, file_bytes, fetched_at,
@@ -530,14 +570,14 @@ def main(argv=None) -> int:
             }
             for preset_id, spec in PRESET_SPECS.items()
         },
-        "sources": [
+        "sources": _sources_with_kept_how(previous, [
             {"role": "fog-weather", "url": FOG_WX_URL, "how": fog_how,
              "sha256": sha256_hex(fog_raw)},
             {"role": "dust-weather", "url": DUST_WX_URL, "how": dust_wx_how,
              "sha256": sha256_hex(dust_wx_raw)},
             {"role": "dust-air-quality", "url": DUST_AQ_URL, "how": dust_aq_how,
              "sha256": sha256_hex(dust_aq_raw)},
-        ],
+        ]),
         "fog-weather": _entry(
             "fog-weather", data_dir / "fog-weather.json",
             data_dir / "raw" / "fog-weather.json", FOG_WX_URL, fog_raw, fog_raw,
@@ -614,6 +654,7 @@ def main(argv=None) -> int:
         )
         print(f"{preset_id:<14} {len(preset['telemetry']['rows'])} rows  "
               f"fixture={preset['replay_fixture']}  clock={preset['clock']}  "
+              f"battery={preset['battery']['capacity_kwh']:g}kWh  "
               f"gaps: {gaps or 'default only'}")
     return 0
 
@@ -624,3 +665,4 @@ if __name__ == "__main__":
     except FixtureError as error:
         print(f"fixtures: {error}", file=sys.stderr)
         raise SystemExit(1) from None
+

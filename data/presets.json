@@ -40,7 +40,7 @@
         "inverter_eff": 0.96
       },
       "battery": {
-        "capacity_kwh": 5.0,
+        "capacity_kwh": 7.0,
         "soc_pct": 60.0,
         "floor_pct": 20.0,
         "warn_pct": 30.0,
@@ -265,6 +265,7 @@
       ],
       "notes": [
         "Declared synthetic inverter readings: fog on 14 Jan is mostly a modelled-weather loss, so the residual stays small.",
+        "Declared 7 kWh battery for this preset: the 5 kWh sandbox default cannot carry the 18:00-06:00 block.",
         "Weather is modelled archive data, not a rooftop sensor."
       ]
     },
@@ -285,7 +286,7 @@
         "inverter_eff": 0.96
       },
       "battery": {
-        "capacity_kwh": 5.0,
+        "capacity_kwh": 11.5,
         "soc_pct": 60.0,
         "floor_pct": 20.0,
         "warn_pct": 30.0,
@@ -510,6 +511,7 @@
       ],
       "notes": [
         "Declared synthetic readings on the CAMS dust window; HSU needs the PM series and the known-clean anchor.",
+        "Declared 11.5 kWh battery for this preset: the 5 kWh sandbox default cannot carry the 18:00-06:00 block.",
         "Weather is modelled archive data, not a rooftop sensor."
       ]
     },
@@ -530,7 +532,7 @@
         "inverter_eff": 0.96
       },
       "battery": {
-        "capacity_kwh": 5.0,
+        "capacity_kwh": 7.0,
         "soc_pct": 60.0,
         "floor_pct": 20.0,
         "warn_pct": 30.0,
@@ -755,6 +757,7 @@
       ],
       "notes": [
         "Injected test: two contiguous days at 55% of expected (section 8 fault-sim). Not matched site evidence.",
+        "Declared 7 kWh battery for this preset: the 5 kWh sandbox default cannot carry the 18:00-06:00 block.",
         "Weather is modelled archive data, not a rooftop sensor."
       ]
     },
@@ -775,7 +778,7 @@
         "inverter_eff": 0.96
       },
       "battery": {
-        "capacity_kwh": 5.0,
+        "capacity_kwh": 12.0,
         "soc_pct": 60.0,
         "floor_pct": 20.0,
         "warn_pct": 30.0,
@@ -1000,6 +1003,7 @@
       ],
       "notes": [
         "Clean synthetic array (SR=1 after the 16 Jan clean) with a narrow residual; 17 Jan is the clearest day of the window.",
+        "Declared 12 kWh battery for this preset: the 5 kWh sandbox default cannot carry the 18:00-06:00 block.",
         "Weather is modelled archive data, not a rooftop sensor."
       ]
     }
