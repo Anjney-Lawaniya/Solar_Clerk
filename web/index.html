@@ -1,128 +1,147 @@
 <!doctype html>
 <!--
   Solar_Clerk/web/index.html
-  Semantic single page: Start, Why, Tonight, Wash and Shift, Evidence.
+  One page, six numbered steps: 1 choose, 2 tonight's action, 3 why, 4 battery,
+  5 wash or shift, 6 installer sheet.
 
-  Every panel is an anchored section so a link can land on the decision, and the
-  Evidence panel owns the one-page installer sheet that print CSS isolates. Numbers
-  are placeholders in this shell: the view modules fill them from the frozen v1
-  result, and nothing on this page is allowed to compute a figure of its own.
+  Every panel is an anchored section so a link can land on the decision. Nothing on
+  this page computes a figure: the view modules fill the panels from the frozen v1
+  result, and every value shown is a wire field or a difference of wire fields.
+  Numbers below are placeholders that say so; they are replaced on the first run.
+
+  The ids here are the binding surface for src/main.ts and the two view modules.
+  Rename one and the page goes blank, so they stay as they are.
 -->
 <html lang="en-IN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Solar Clerk: what the weather explains, and what to do tonight</title>
+    <title>Solar Clerk: what your solar did, and what to do tonight</title>
     <meta
       name="description"
-      content="Compare measured solar output with a weather-and-system baseline, put a rupee value on a wash or a load shift, and get tonight's battery target with the evidence behind it."
+      content="See how much your rooftop solar made against what the weather allowed, what to do tonight, and what a wash or a load shift is worth."
     />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect x='4' y='6' width='17' height='13' rx='2' fill='%23FFFFFF' stroke='%23D97706' stroke-width='2.5'/%3E%3Crect x='23' y='6' width='17' height='13' rx='2' fill='%23FFFFFF' stroke='%23D97706' stroke-width='2.5'/%3E%3Crect x='4' y='21' width='17' height='13' rx='2' fill='%23FFFFFF' stroke='%23D97706' stroke-width='2.5'/%3E%3Crect x='23' y='21' width='17' height='13' rx='2' fill='%23FFFFFF' stroke='%23D97706' stroke-width='2.5'/%3E%3Cpath d='M22 34v5M15 41h14' stroke='%23111827' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <a class="skip-link" href="#start">Skip to the decision</a>
+    <a class="skip-link" href="#start">Skip to tonight's action</a>
 
     <header class="site-header">
-      <div class="site-header__title">
-        <p class="wordmark">Solar Clerk</p>
-        <h1 id="page-title">
-          What the weather explains, and what to do tonight
-        </h1>
-        <p class="lede">
-          One ledger for a rooftop array: measured output against a weather-and-system
-          baseline, the rupee value of a wash or a load shift, and tonight's battery
-          target with the evidence behind it.
-        </p>
-      </div>
+      <div class="site-header__top">
+        <div class="brand">
+          <svg class="brand__mark" viewBox="0 0 44 44" role="img" aria-label="Solar Clerk: four solar panel tiles on a stand">
+            <rect x="4" y="6" width="17" height="13" rx="1.5" class="brand__tile" />
+            <rect x="23" y="6" width="17" height="13" rx="1.5" class="brand__tile" />
+            <rect x="4" y="21" width="17" height="13" rx="1.5" class="brand__tile" />
+            <rect x="23" y="21" width="17" height="13" rx="1.5" class="brand__tile" />
+            <path d="M22 34v5M15 41h14" class="brand__stand" />
+          </svg>
+          <div class="brand__text">
+            <p class="wordmark">Solar Clerk</p>
+            <h1 id="page-title">What your solar did, and what to do tonight</h1>
+          </div>
+        </div>
 
-      <div class="provenance" role="group" aria-labelledby="provenance-legend">
-        <p class="provenance__label" id="provenance-legend">Where these numbers come from</p>
-        <ul class="badge-list">
-          <li>
-            <span class="badge badge--replay">Replay</span>
-            Archived weather on a pinned clock. Real provider data, not today's sky.
-          </li>
-          <li>
-            <span class="badge badge--simulated">Simulated</span>
-            Inverter readings are declared synthetic values, not a meter export.
-          </li>
-          <li>
-            <span class="badge badge--live">Live</span>
-            Fetched from the provider for this run. Still a model, not a rooftop sensor.
-          </li>
-        </ul>
-        <p class="provenance__run" id="run-provenance">
-          <span class="badge badge--idle" data-bind="run.badge">No run loaded</span>
-          <span data-bind="run.caption">Pick a preset or add a CSV to start.</span>
-        </p>
+        <!-- One compact line of provenance, with the long version one click away. -->
+        <div class="prov-strip" role="group" aria-label="Where these numbers come from">
+          <span class="badge badge--replay" id="prov-weather">Replay</span>
+          <span class="badge badge--simulated" id="prov-telemetry">Simulated</span>
+          <span class="prov-strip__date" id="run-caption">No run yet</span>
+
+          <details class="prov-details">
+            <summary class="prov-details__toggle">Data info</summary>
+            <div class="prov-details__body">
+              <p class="prov-details__label" id="provenance-legend">Where these numbers come from</p>
+              <p class="prov-details__run">
+                <span class="badge badge--idle" id="run-badge">No run loaded</span>
+                <span id="run-detail">Pick a demo or upload your readings.</span>
+              </p>
+              <ul class="badge-list">
+                <li>
+                  <span class="badge badge--replay">Replay</span>
+                  Archived weather on a pinned clock. Real provider data, not today's sky.
+                </li>
+                <li>
+                  <span class="badge badge--simulated">Simulated</span>
+                  Inverter readings are declared example values, not a meter export.
+                </li>
+                <li>
+                  <span class="badge badge--live">Live</span>
+                  Fetched from the provider for this run. Still a model, not a rooftop sensor.
+                </li>
+              </ul>
+              <p class="fineprint" id="site-profile">
+                Your own readings run on this site: 28.61&deg; N, 77.21&deg; E, 217 m,
+                25&deg; tilt, 180&deg; azimuth, open-rack glass/polymer, and the DC and AC
+                ratings you set. No battery, appliance or soiling model is attached to
+                them, so the panels that need one say so instead of guessing.
+              </p>
+            </div>
+          </details>
+        </div>
       </div>
 
       <nav class="site-nav" aria-label="Sections">
         <ul>
-          <li><a href="#start">Start</a></li>
-          <li><a href="#why">Why</a></li>
-          <li><a href="#tonight">Tonight</a></li>
-          <li><a href="#wash-shift">Wash and shift</a></li>
-          <li><a href="#evidence">Evidence</a></li>
+          <li><a href="#start">1 Start</a></li>
+          <li><a href="#headline">2 Tonight</a></li>
+          <li><a href="#why">3 Why</a></li>
+          <li><a href="#tonight">4 Battery</a></li>
+          <li><a href="#wash-shift">5 Wash or shift</a></li>
+          <li><a href="#evidence">6 Installer sheet</a></li>
         </ul>
       </nav>
+
+      <p class="banner banner--offline" id="offline-banner" hidden>
+        <strong>Offline replay.</strong>
+        <span id="offline-detail">
+          The API could not be reached, so this is the bundled v1 result computed
+          earlier. It is real engine output, not a live run.
+        </span>
+        <button type="button" class="button button--secondary button--small" id="offline-retry">Try the API again</button>
+      </p>
     </header>
 
     <main>
+      <!-- ---------------------------------------------------------------- -->
+      <!-- 1. Start                                                         -->
+      <!-- ---------------------------------------------------------------- -->
       <section id="start" class="panel" aria-labelledby="start-heading">
         <header class="panel__header">
-          <h2 id="start-heading">Start</h2>
-          <p class="panel__note">
-            A preset runs the whole ledger on pinned archive weather. Your own CSV uses
-            your site, battery and load, and reaches the same ledger.
-          </p>
+          <h2 id="start-heading"><span class="panel__step">1</span> Choose a demo or upload your readings</h2>
+          <p class="panel__note">A demo runs the whole ledger on archived weather. Your own readings reach the same ledger.</p>
         </header>
 
         <div class="panel__body">
           <fieldset class="control-group">
-            <legend>Delhi presets</legend>
-            <div class="button-row" role="group" aria-label="Preset runs">
-              <button type="button" class="button button--primary" data-action="run-preset" data-preset="delhi-fog">
-                <span class="button__title">Delhi fog</span>
-                <span class="button__hint">January low-visibility week</span>
+            <legend>Demo runs</legend>
+            <div class="chip-row" role="group" aria-label="Demo runs">
+              <button type="button" class="chip" data-preset="delhi-fog">
+                <span class="chip__title">Delhi fog</span>
+                <span class="chip__hint">January low-visibility week</span>
               </button>
-              <button type="button" class="button" data-action="run-preset" data-preset="delhi-dust">
-                <span class="button__title">Delhi dust</span>
-                <span class="button__hint">June CAMS dust window</span>
+              <button type="button" class="chip" data-preset="delhi-dust">
+                <span class="chip__title">Delhi dust</span>
+                <span class="chip__hint">June dust window</span>
               </button>
-              <button type="button" class="button" data-action="run-preset" data-preset="fault-sim">
-                <span class="button__title">Fault simulation</span>
-                <span class="button__hint">Two injected low days</span>
+              <button type="button" class="chip" data-preset="fault-sim">
+                <span class="chip__title">Fault simulation</span>
+                <span class="chip__hint">Two injected low days</span>
               </button>
-              <button type="button" class="button" data-action="run-preset" data-preset="clear-control">
-                <span class="button__title">Clear control</span>
-                <span class="button__hint">Clean array, ordinary day</span>
+              <button type="button" class="chip" data-preset="clear-control">
+                <span class="chip__title">Clear control</span>
+                <span class="chip__hint">Clean array, ordinary day</span>
               </button>
             </div>
           </fieldset>
 
-          <div class="control-group">
-            <label class="field" for="csv-file">
-              <span class="field__label">Your own readings (CSV)</span>
-              <span class="field__hint" id="csv-help">
-                Two columns, <code>date</code> and <code>energy_kwh</code> or
-                <code>date</code> and <code>cumulative_kwh</code>. One row per local day.
-              </span>
-            </label>
-            <input
-              class="field__input"
-              id="csv-file"
-              name="csv"
-              type="file"
-              accept=".csv,text/csv"
-              aria-describedby="csv-help"
-              data-action="load-csv"
-            />
-            <label class="field field--inline" for="tariff">
-              <span class="field__label">Tariff (₹ per kWh)</span>
+          <div class="control-grid">
+            <label class="field" for="tariff">
+              <span class="field__label">Tariff (&#8377; per kWh)</span>
               <input
-                class="field__input field__input--short"
+                class="field__input field__input--number"
                 id="tariff"
                 name="tariff"
                 type="number"
@@ -130,9 +149,162 @@
                 min="0"
                 step="0.5"
                 value="8"
-                data-action="set-tariff"
               />
+              <span class="field__hint">Used for every rupee figure below. Change it and the run repeats.</span>
             </label>
+
+            <label class="field" for="ratings-dc">
+              <span class="field__label">Your panels, DC (kWp)</span>
+              <input
+                class="field__input field__input--number"
+                id="ratings-dc"
+                name="ratings-dc"
+                type="number"
+                inputmode="decimal"
+                min="0.1"
+                max="100"
+                step="0.1"
+                value="3"
+              />
+              <span class="field__hint">Sent with a screenshot, and checked against its daily totals.</span>
+            </label>
+
+            <label class="field" for="ratings-ac">
+              <span class="field__label">Your inverter, AC (kW)</span>
+              <input
+                class="field__input field__input--number"
+                id="ratings-ac"
+                name="ratings-ac"
+                type="number"
+                inputmode="decimal"
+                min="0.1"
+                max="100"
+                step="0.1"
+                value="3"
+              />
+              <span class="field__hint">The ceiling a daily reading is checked against.</span>
+            </label>
+          </div>
+
+          <div class="control-grid control-grid--wide">
+            <div class="control-block">
+              <span class="field__label">Readings from a CSV file</span>
+              <span class="field__hint">
+                Two columns, <code>date</code> and <code>energy_kwh</code>, or
+                <code>date</code> and <code>cumulative_kwh</code>. One row per day.
+              </span>
+              <label class="file-button" for="csv-file">
+                <span class="file-button__icon" aria-hidden="true">&#8679;</span>
+                <span>Choose CSV file</span>
+                <input class="file-input" id="csv-file" name="csv" type="file" accept=".csv,text/csv" />
+              </label>
+            </div>
+
+            <div class="control-block">
+              <label class="field" for="csv-paste">
+                <span class="field__label">Or paste the rows</span>
+                <span class="field__hint">Pasting replaces the file. Nothing is sent until the rows read cleanly.</span>
+              </label>
+              <textarea
+                class="field__input field__input--area"
+                id="csv-paste"
+                name="csv-paste"
+                rows="4"
+                spellcheck="false"
+                placeholder="date,energy_kwh&#10;2024-01-12,11.6&#10;2024-01-13,8.9"
+              ></textarea>
+            </div>
+          </div>
+
+          <p class="feedback" id="csv-feedback" role="status" aria-live="polite">
+            No readings loaded. A demo needs nothing from you.
+          </p>
+
+          <!-- The screenshot slot: collapsed until a PNG or JPEG is chosen. -->
+          <div class="import-slot" id="import-slot" data-state="collapsed">
+            <div class="import-slot__head">
+              <div class="import-slot__intro">
+                <h3 class="import-slot__title">Read a screenshot of your generation table</h3>
+                <p class="import-slot__sub">PNG or JPEG, up to 1 MiB. You check every row before it is used.</p>
+              </div>
+              <label class="file-button file-button--secondary" for="import-file">
+                <span class="file-button__icon" aria-hidden="true">&#8679;</span>
+                <span>Upload inverter screenshot</span>
+                <input class="file-input" id="import-file" name="import-file" type="file" accept="image/png,image/jpeg" />
+              </label>
+            </div>
+
+            <div class="import-slot__body" id="import-body" hidden>
+              <div class="import-slot__columns">
+                <figure class="import-slot__preview">
+                  <img id="import-preview" alt="The screenshot chosen for extraction" />
+                  <figcaption id="import-preview-caption">No image chosen.</figcaption>
+                </figure>
+
+                <div class="import-slot__controls">
+                  <p class="import-slot__note" id="import-note">
+                    The image is re-encoded in this browser before it leaves, which drops
+                    the metadata a phone camera writes, and it must be 1 MiB or smaller.
+                  </p>
+                  <label class="check" for="import-consent">
+                    <input type="checkbox" id="import-consent" name="import-consent" />
+                    <span>
+                      I agree to this screenshot being sent for extraction. Only the
+                      daily rows that come back are kept, and I review them before they
+                      are used.
+                    </span>
+                  </label>
+                  <div class="button-row">
+                    <button type="button" class="button button--primary" id="import-upload" disabled>
+                      Read the daily rows
+                    </button>
+                    <button type="button" class="button button--secondary" id="import-clear">Clear</button>
+                  </div>
+                  <p class="feedback" id="import-status" role="status" aria-live="polite"></p>
+                </div>
+              </div>
+
+              <div class="import-review" id="import-review" hidden>
+                <h4 class="import-review__title">Check every row before it is used</h4>
+                <p class="import-review__note">
+                  Left is the screenshot you sent. Right is what was read out of it. If a
+                  date or a number is wrong, go back to the CSV and type the rows.
+                </p>
+                <div class="import-review__grid">
+                  <figure class="import-review__image">
+                    <img id="import-review-image" alt="The screenshot that was extracted" />
+                  </figure>
+                  <div class="table-wrap">
+                    <table class="ledger ledger--compact">
+                      <caption>Extracted daily rows, AC energy in kWh</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Date</th>
+                          <th scope="col">Energy kWh</th>
+                        </tr>
+                      </thead>
+                      <tbody id="import-review-rows"></tbody>
+                    </table>
+                  </div>
+                </div>
+                <div class="button-row">
+                  <button type="button" class="button button--primary" id="import-confirm">
+                    Use these rows
+                  </button>
+                  <button type="button" class="button button--secondary" id="import-cancel">Discard the screenshot</button>
+                </div>
+              </div>
+
+              <div class="import-refusal" id="import-refusal" hidden>
+                <h4 class="import-refusal__title" id="import-refusal-title">The screenshot was refused</h4>
+                <p class="import-refusal__reason" id="import-refusal-reason"></p>
+                <p class="import-refusal__help" id="import-refusal-help"></p>
+                <div class="button-row">
+                  <button type="button" class="button button--secondary" id="import-back-csv">Type the rows as CSV</button>
+                  <button type="button" class="button button--secondary" id="import-back-preset">Back to a demo</button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <p class="status" id="run-status" role="status" aria-live="polite">
@@ -141,55 +313,70 @@
         </div>
       </section>
 
+      <!-- ---------------------------------------------------------------- -->
+      <!-- 2. Tonight's action                                              -->
+      <!-- ---------------------------------------------------------------- -->
+      <section id="headline" class="panel panel--action" aria-labelledby="headline-heading">
+        <header class="panel__header">
+          <h2 id="headline-heading"><span class="panel__step">2</span> What to do tonight</h2>
+        </header>
+
+        <div class="panel__body">
+          <div class="headline" id="headline-block">
+            <p class="headline__brief" lang="en-IN" id="headline-brief-en">
+              Run a demo to see tonight's action.
+            </p>
+            <p class="headline__brief headline__brief--hi" lang="hi" id="headline-brief-hi">
+              आज रात का सुझाव देखने के लिए कोई डेमो चलाएँ।
+            </p>
+
+            <!-- Raw codes: one click for an installer or a judge, invisible otherwise. -->
+            <details class="audit">
+              <summary class="audit__toggle">Technical and audit details (for installers and judges)</summary>
+              <div class="audit__body">
+                <p class="headline__label">
+                  <span class="headline__code" id="headline-code">No run loaded</span>
+                  <span class="badge badge--idle" id="headline-severity">Not evaluated</span>
+                </p>
+                <dl class="meta" id="headline-meta">
+                  <div><dt>Run</dt><dd class="mono" id="meta-run">not loaded</dd></div>
+                  <div><dt>Clock</dt><dd class="mono" id="meta-clock">not loaded</dd></div>
+                  <div><dt>Model</dt><dd class="mono" id="meta-model">not loaded</dd></div>
+                </dl>
+                <div class="warning-list" id="warning-list" aria-label="Warnings attached to this run"></div>
+                <p class="fineprint">
+                  Clear-sky, transposition and cell-temperature models follow the published
+                  NOAA, Haurwitz, Erbs and Sandia SAPM equations. The action above is the
+                  engine's wire value, printed unchanged.
+                </p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------------------------------------------------------- -->
+      <!-- 3. Why                                                           -->
+      <!-- ---------------------------------------------------------------- -->
       <section id="why" class="panel" aria-labelledby="why-heading">
         <header class="panel__header">
-          <h2 id="why-heading">Why the output fell</h2>
-          <p class="panel__note">
-            Clear-sky, weather, temperature and soiling losses are modelled from the same
-            plant function as the forecast. What is left over is unexplained, and an
-            unexplained gap is not a diagnosis.
-          </p>
+          <h2 id="why-heading"><span class="panel__step">3</span> Why solar output changed</h2>
+          <p class="panel__note">From a clear sky down to what your panels actually made, and the gap nobody can explain yet.</p>
         </header>
 
         <div class="panel__body">
           <figure class="waterfall-figure">
-            <figcaption>
+            <figcaption id="waterfall-caption">
               Where the modelled energy went, from clear sky to the measured reading.
             </figcaption>
-            <ol class="waterfall" data-bind="waterfall">
-              <li class="waterfall__step waterfall__step--total">
-                <span class="waterfall__label">Clear sky</span>
-                <span class="waterfall__bar" aria-hidden="true"><span class="waterfall__fill" style="--share: 100%"></span></span>
-                <span class="waterfall__value num" data-bind="waterfall.clear">n/a</span>
-              </li>
-              <li class="waterfall__step">
-                <span class="waterfall__label">Weather</span>
-                <span class="waterfall__bar" aria-hidden="true"><span class="waterfall__fill" style="--share: 0%"></span></span>
-                <span class="waterfall__value num" data-bind="waterfall.weather">n/a</span>
-              </li>
-              <li class="waterfall__step">
-                <span class="waterfall__label">Temperature</span>
-                <span class="waterfall__bar" aria-hidden="true"><span class="waterfall__fill" style="--share: 0%"></span></span>
-                <span class="waterfall__value num" data-bind="waterfall.temperature">n/a</span>
-              </li>
-              <li class="waterfall__step">
-                <span class="waterfall__label">Soiling</span>
-                <span class="waterfall__bar" aria-hidden="true"><span class="waterfall__fill" style="--share: 0%"></span></span>
-                <span class="waterfall__value num" data-bind="waterfall.soiling">n/a</span>
-              </li>
-              <li class="waterfall__step waterfall__step--total">
-                <span class="waterfall__label">Measured</span>
-                <span class="waterfall__bar" aria-hidden="true"><span class="waterfall__fill" style="--share: 0%"></span></span>
-                <span class="waterfall__value num" data-bind="waterfall.observed">n/a</span>
-              </li>
+            <ol class="waterfall" id="waterfall-list">
+              <li class="waterfall__empty">No run loaded.</li>
             </ol>
           </figure>
 
           <div class="table-wrap">
             <table class="ledger">
-              <caption>
-                Daily ledger: modelled terms and the unexplained remainder
-              </caption>
+              <caption>Day by day: what was expected, what was measured, and the gap</caption>
               <thead>
                 <tr>
                   <th scope="col">Day</th>
@@ -200,197 +387,186 @@
                   <th scope="col">Healthy-reference exceedance</th>
                 </tr>
               </thead>
-              <tbody data-bind="history-rows">
+              <tbody id="history-rows">
                 <tr>
                   <td colspan="6" class="empty">No run loaded.</td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <p class="fineprint" data-bind="history-note">
-            The healthy-reference comparison is an exceedance count from a declared
-            synthetic reference sample. It is never a fault probability.
+          <p class="fineprint" id="history-note">
+            The last column compares each day with a set of healthy reference days. It is
+            a rank, not a fault probability.
           </p>
         </div>
       </section>
 
+      <!-- ---------------------------------------------------------------- -->
+      <!-- 4. Tonight's battery                                             -->
+      <!-- ---------------------------------------------------------------- -->
       <section id="tonight" class="panel" aria-labelledby="tonight-heading">
         <header class="panel__header">
-          <h2 id="tonight-heading">Tonight</h2>
-          <p class="panel__note">
-            The outage window is an assumption, not a utility prediction. The target is
-            the lowest integer charge that carries the block above the warning reserve.
-          </p>
+          <h2 id="tonight-heading"><span class="panel__step">4</span> Tonight's battery and 72-hour outlook</h2>
+          <p class="panel__note">We assume the power is out from 18:00 to 06:00. The target is the lowest whole-number charge that keeps you above the reserve.</p>
         </header>
 
         <div class="panel__body">
-          <dl class="facts" data-bind="backup">
+          <dl class="facts" id="backup-facts">
             <div class="facts__item">
               <dt>Outage assumed</dt>
-              <dd data-bind="backup.window">n/a</dd>
+              <dd id="backup-window">n/a</dd>
             </div>
-            <div class="facts__item">
+            <div class="facts__item facts__item--key">
               <dt>Target charge by onset</dt>
-              <dd class="num" data-bind="backup.target">n/a</dd>
+              <dd class="num" id="backup-target">n/a</dd>
             </div>
             <div class="facts__item">
               <dt>Grid energy to pre-charge</dt>
-              <dd class="num" data-bind="backup.grid">n/a</dd>
+              <dd class="num" id="backup-grid">n/a</dd>
             </div>
             <div class="facts__item">
-              <dt>Estimated cost</dt>
-              <dd class="num" data-bind="backup.cost">n/a</dd>
+              <dt>Cost at the tariff you set</dt>
+              <dd class="num" id="backup-cost">n/a</dd>
             </div>
             <div class="facts__item">
-              <dt>Unmet load at low sun</dt>
-              <dd class="num" data-bind="backup.unmet">n/a</dd>
+              <dt>Unmet load on the stress path</dt>
+              <dd class="num" id="backup-unmet">n/a</dd>
+            </div>
+            <div class="facts__item">
+              <dt>Reserve crossed</dt>
+              <dd id="backup-reserve">n/a</dd>
             </div>
           </dl>
+          <p class="empty" id="backup-empty" hidden></p>
 
           <figure class="chart">
-            <figcaption>
-              72-hour projection: modelled AC energy with the 0.75 irradiance stress
-              path, and the battery state it implies.
+            <figcaption id="chart-caption">
+              72-hour projection: modelled AC energy per hour with the 0.75 irradiance
+              stress path, and the battery state it implies.
             </figcaption>
             <svg
               class="chart__svg"
+              id="chart"
               viewBox="0 0 720 240"
               role="img"
               aria-labelledby="chart-title chart-desc"
-              preserveAspectRatio="none"
-              data-bind="chart"
+              preserveAspectRatio="xMidYMid meet"
             >
               <title id="chart-title">72-hour solar and battery chart</title>
-              <desc id="chart-desc">
-                Empty axes in this shell. The view module draws modelled energy per hour
-                and the battery state on the same time axis.
-              </desc>
-              <g class="chart__grid" aria-hidden="true">
-                <line x1="48" y1="24" x2="696" y2="24" />
-                <line x1="48" y1="96" x2="696" y2="96" />
-                <line x1="48" y1="168" x2="696" y2="168" />
-                <line x1="48" y1="200" x2="696" y2="200" />
-              </g>
-              <g class="chart__axis" aria-hidden="true">
-                <line x1="48" y1="24" x2="48" y2="200" />
-                <line x1="48" y1="200" x2="696" y2="200" />
-                <text x="8" y="30">kW</text>
-                <text x="8" y="172">%</text>
-                <text x="48" y="220">18:00</text>
-                <text x="264" y="220">18:00</text>
-                <text x="480" y="220">18:00</text>
-                <text x="660" y="220">18:00</text>
-              </g>
-              <g class="chart__series" data-bind="chart-series" aria-hidden="true"></g>
+              <desc id="chart-desc">No run loaded. The chart draws once a result arrives.</desc>
+              <g class="chart__grid" id="chart-grid" aria-hidden="true"></g>
+              <g class="chart__axis" id="chart-axis" aria-hidden="true"></g>
+              <g class="chart__series" id="chart-series" aria-hidden="true"></g>
             </svg>
             <ul class="chart__legend">
-              <li><span class="swatch swatch--nominal"></span>Modelled energy</li>
+              <li><span class="swatch swatch--nominal"></span>Modelled energy, kWh per hour</li>
               <li><span class="swatch swatch--low"></span>Low-sun stress path</li>
-              <li><span class="swatch swatch--soc"></span>Battery state</li>
+              <li><span class="swatch swatch--soc"></span>Battery state, % of capacity</li>
             </ul>
           </figure>
         </div>
       </section>
 
+      <!-- ---------------------------------------------------------------- -->
+      <!-- 5. Wash or shift                                                 -->
+      <!-- ---------------------------------------------------------------- -->
       <section id="wash-shift" class="panel" aria-labelledby="wash-heading">
         <header class="panel__header">
-          <h2 id="wash-heading">Wash and shift</h2>
-          <p class="panel__note">
-            A wash is valued only on energy the array would otherwise have imported. A
-            shift compares the same appliance in a solar window and in the evening.
-          </p>
+          <h2 id="wash-heading"><span class="panel__step">5</span> Should you wash panels or shift appliances?</h2>
+          <p class="panel__note">A wash only pays for itself on energy you would otherwise buy. A shift compares the same appliance in daylight and in the evening.</p>
         </header>
 
         <div class="panel__body panel__body--split">
           <article class="card" aria-labelledby="wash-card-heading">
             <h3 id="wash-card-heading">Wash now or wait for rain</h3>
-            <dl class="facts facts--compact">
+            <dl class="facts facts--compact" id="wash-facts">
               <div class="facts__item">
-                <dt>Wash window</dt>
-                <dd data-bind="wash.at">n/a</dd>
+                <dt>Wash slot</dt>
+                <dd id="wash-at">n/a</dd>
               </div>
               <div class="facts__item">
-                <dt>Qualifying rain forecast</dt>
-                <dd data-bind="wash.rain">n/a</dd>
+                <dt>Qualifying rain</dt>
+                <dd id="wash-rain">n/a</dd>
               </div>
               <div class="facts__item">
                 <dt>Recoverable energy, 72 h</dt>
-                <dd class="num" data-bind="wash.gain">n/a</dd>
+                <dd class="num" id="wash-gain">n/a</dd>
               </div>
               <div class="facts__item">
-                <dt>Net value if it does not rain</dt>
-                <dd class="num" data-bind="wash.net">n/a</dd>
+                <dt>Energy it would have replaced</dt>
+                <dd class="num" id="wash-valued">n/a</dd>
+              </div>
+              <div class="facts__item">
+                <dt>Net value at your wash cost</dt>
+                <dd class="num" id="wash-net">n/a</dd>
               </div>
               <div class="facts__item">
                 <dt>Break-even wash cost</dt>
-                <dd class="num" data-bind="wash.break-even">n/a</dd>
+                <dd class="num" id="wash-break-even">n/a</dd>
               </div>
             </dl>
+            <p class="empty" id="wash-empty" hidden></p>
           </article>
 
           <article class="card" aria-labelledby="shift-card-heading">
-            <h3 id="shift-card-heading">Shift the deferrable load</h3>
-            <dl class="facts facts--compact">
+            <h3 id="shift-card-heading">Shift the appliance to daylight</h3>
+            <dl class="facts facts--compact" id="shift-facts">
               <div class="facts__item">
-                <dt>Best window tomorrow</dt>
-                <dd data-bind="shift.window">n/a</dd>
+                <dt>Best window</dt>
+                <dd id="shift-window">n/a</dd>
               </div>
               <div class="facts__item">
                 <dt>Appliance energy served by solar</dt>
-                <dd class="num" data-bind="shift.direct">n/a</dd>
+                <dd class="num" id="shift-direct">n/a</dd>
               </div>
               <div class="facts__item">
                 <dt>Estimated saving</dt>
-                <dd class="num" data-bind="shift.saving">n/a</dd>
-              </div>
-              <div class="facts__item">
-                <dt>Evening baseline</dt>
-                <dd data-bind="shift.baseline">n/a</dd>
+                <dd class="num" id="shift-saving">n/a</dd>
               </div>
             </dl>
-            <p class="fineprint">
+            <p class="fineprint" id="shift-note">
               No control signal is sent. A saving shown as an upper bound means the
               comparison could not be made like for like.
             </p>
+            <p class="empty" id="shift-empty" hidden></p>
           </article>
         </div>
       </section>
 
+      <!-- ---------------------------------------------------------------- -->
+      <!-- 6. Installer sheet and receipts                                   -->
+      <!-- ---------------------------------------------------------------- -->
       <section id="evidence" class="panel" aria-labelledby="evidence-heading">
         <header class="panel__header">
-          <h2 id="evidence-heading">Evidence</h2>
-          <p class="panel__note">
-            The brief is formatted by code from verified ledger fields. Save a receipt to
-            keep one append-only record for this browser session.
-          </p>
+          <h2 id="evidence-heading"><span class="panel__step">6</span> Installer sheet and saved receipts</h2>
+          <p class="panel__note">Print this sheet for your installer. A receipt keeps one record of the run in this browser.</p>
         </header>
 
         <div class="panel__body">
-          <div class="brief" data-bind="brief">
-            <p class="brief__line" lang="en-IN" data-bind="brief.en">No brief yet.</p>
-            <p class="brief__line brief__line--hi" lang="hi" data-bind="brief.hi">अभी कोई सारांश नहीं है।</p>
+          <div class="brief">
+            <p class="brief__line" lang="en-IN" id="brief-en">No brief yet.</p>
+            <p class="brief__line brief__line--hi" lang="hi" id="brief-hi">अभी कोई सारांश नहीं है।</p>
           </div>
 
           <div class="button-row button-row--tight no-print">
-            <button type="button" class="button" data-action="copy-brief">Copy both languages</button>
-            <button type="button" class="button" data-action="save-evidence">Save receipt</button>
-            <button type="button" class="button" data-action="print-sheet">Print installer sheet</button>
+            <button type="button" class="button button--primary" id="copy-brief">Copy English + Hindi</button>
+            <button type="button" class="button button--secondary" id="save-receipt">Save receipt</button>
+            <button type="button" class="button button--secondary" id="print-sheet-button">Print installer sheet</button>
           </div>
+          <p class="feedback" id="evidence-status" role="status" aria-live="polite"></p>
 
-          <div class="table-wrap">
+          <div class="table-wrap no-print">
             <table class="ledger ledger--compact">
-              <caption>
-                Saved receipts for this session
-              </caption>
+              <caption>Saved receipts for this browser session</caption>
               <thead>
                 <tr>
                   <th scope="col">Recorded</th>
-                  <th scope="col">Run</th>
                   <th scope="col">Action</th>
+                  <th scope="col">Run</th>
                   <th scope="col">Source</th>
                 </tr>
               </thead>
-              <tbody data-bind="evidence-rows">
+              <tbody id="evidence-rows">
                 <tr>
                   <td colspan="4" class="empty">No receipts saved.</td>
                 </tr>
@@ -400,44 +576,49 @@
 
           <article class="installer-sheet" id="installer-sheet" aria-labelledby="sheet-heading">
             <header class="installer-sheet__header">
-              <h3 id="sheet-heading">Installer escalation sheet</h3>
-              <p class="installer-sheet__meta" data-bind="sheet.meta">Site and run details appear here.</p>
+              <p class="installer-sheet__eyebrow">Solar Clerk &middot; installer escalation sheet</p>
+              <h3 id="sheet-heading">What to check, and what to charge tonight</h3>
+              <p class="installer-sheet__meta" id="sheet-meta">Site and run details appear here.</p>
             </header>
+
+            <p class="installer-sheet__headline" lang="en-IN" id="sheet-headline-en">
+              Run a demo to fill this sheet.
+            </p>
+            <p class="installer-sheet__headline installer-sheet__headline--hi" lang="hi" id="sheet-headline-hi">
+              यह पर्ची भरने के लिए कोई डेमो चलाएँ।
+            </p>
+
+            <div class="callouts">
+              <div class="callout callout--primary">
+                <p class="callout__label">Cost tonight</p>
+                <p class="callout__value" id="sheet-cost">n/a</p>
+              </div>
+              <div class="callout">
+                <p class="callout__label">Battery target</p>
+                <p class="callout__value" id="sheet-target">n/a</p>
+              </div>
+              <div class="callout">
+                <p class="callout__label">Window</p>
+                <p class="callout__value" id="sheet-window">n/a</p>
+              </div>
+              <div class="callout">
+                <p class="callout__label">Unexplained gap</p>
+                <p class="callout__value" id="sheet-gap">n/a</p>
+              </div>
+            </div>
 
             <div class="installer-sheet__action">
               <p class="installer-sheet__label">Action</p>
-              <p class="installer-sheet__value" data-bind="sheet.action">n/a</p>
-              <p class="installer-sheet__reason" data-bind="sheet.reason">n/a</p>
+              <p class="installer-sheet__action-en" lang="en-IN" id="sheet-action">n/a</p>
             </div>
 
-            <dl class="installer-sheet__facts">
-              <div>
-                <dt>Window</dt>
-                <dd data-bind="sheet.window">n/a</dd>
-              </div>
-              <div>
-                <dt>Unexplained share</dt>
-                <dd class="num" data-bind="sheet.residual">n/a</dd>
-              </div>
-              <div>
-                <dt>Healthy reference</dt>
-                <dd data-bind="sheet.reference">n/a</dd>
-              </div>
-              <div>
-                <dt>Battery target</dt>
-                <dd class="num" data-bind="sheet.target">n/a</dd>
-              </div>
-            </dl>
-
-            <div class="installer-sheet__brief">
-              <p lang="en-IN" data-bind="sheet.brief.en">No brief yet.</p>
-              <p lang="hi" data-bind="sheet.brief.hi">अभी कोई सारांश नहीं है।</p>
-            </div>
+            <p class="installer-sheet__writein" id="sheet-writein">
+              Installer name: <span class="writein-line"></span> Phone: <span class="writein-line"></span>
+            </p>
 
             <footer class="installer-sheet__footer">
-              <p data-bind="sheet.provenance">
-                Provenance: archived weather replay with simulated inverter readings.
-              </p>
+              <p class="mono" id="sheet-codes">run=n/a model=n/a action=n/a</p>
+              <p id="sheet-provenance">Provenance: not loaded.</p>
               <p>
                 Advisory only. Solar Clerk sends no control signal and makes no fault
                 diagnosis. Check the array, the inverter and the battery settings with a
@@ -453,12 +634,15 @@
       <p>
         Weather and air quality modelled by
         <a href="https://open-meteo.com/en/license">Open-Meteo</a> (CAMS for
-        particulates). Clear-sky, transposition and cell-temperature models follow the
-        published NOAA, Haurwitz, Erbs and Sandia SAPM equations.
+        particulates).
       </p>
-      <p>
-        Scenario values, not advice for a battery chemistry. No warranty claim.
-      </p>
+      <p>Scenario values, not advice for a battery chemistry. No warranty claim.</p>
     </footer>
+
+    <!-- Print root: the only thing that reaches paper. Filled from the same render
+         as the sheet above, and hidden on screen. -->
+    <div class="print-root" id="print-sheet" hidden></div>
+
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
