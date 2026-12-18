@@ -180,7 +180,7 @@ function showOffline(show: boolean, result: RunResult | null): void {
   if (offlineBanner === null) return;
   offlineBanner.hidden = !show;
   if (show && offlineDetail !== null && result !== null) {
-    offlineDetail.textContent = `The API could not be reached, so this is the result saved from ${friendlyClock(result.as_of)}. It is real engine output, not a live run. Start the backend, then press Try the API again.`;
+    offlineDetail.textContent = `The API could not be reached, so this is the result saved from ${friendlyClock(result.as_of)}. It is real engine output, not a live run. This static preview carries only the Delhi fog replay; run the local backend to switch presets or upload readings, then press Try the API again.`;
   }
 }
 
@@ -298,7 +298,7 @@ async function run(request: RunRequest, note: string): Promise<void> {
       await refreshEvidence();
     } else {
       inputView.setStatus(
-        `The API did not answer, so this is the saved result from ${friendlyClock(outcome.result.as_of)}. It is real engine output, not a live run: start the backend, then press Try the API again.`,
+        `The API did not answer, so this is the saved result from ${friendlyClock(outcome.result.as_of)}. It is real engine output, not a live run. This static preview carries only the Delhi fog replay; run the local backend to switch presets or upload readings.`,
         "warn",
       );
     }
