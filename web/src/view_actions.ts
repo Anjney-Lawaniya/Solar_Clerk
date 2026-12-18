@@ -65,12 +65,14 @@ function kwh(value: number): string {
 }
 
 function rupees(value: number): string {
-  return new Intl.NumberFormat("en-IN", {
+  // en-IN formats a negative as "₹-149.86"; a reader wants the sign before the unit.
+  const amount = new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(value);
+  }).format(Math.abs(value));
+  return value < 0 ? `-${amount}` : amount;
 }
 
 function day(value: string): string {
@@ -135,6 +137,11 @@ const ACTION_LABEL: Record<ActionCode, string> = {
   NO_URGENT_ACTION: "No urgent action",
   NEEDS_INPUT: "Needs input",
 };
+
+/** The one place a raw action code turns into words a person reads. */
+export function actionLabel(code: ActionCode): string {
+  return ACTION_LABEL[code];
+}
 
 const WARNING_TEXT: Record<WarningCode, string> = {
   REPLAY: "Weather is a pinned replay snapshot, not a live forecast.",
@@ -643,23 +650,22 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
         ? "Not eligible"
         : `${kwh(latest.residual_kwh)} (${shortDay(latest.date)})`,
     );
-    text(
-      sheetAction,
-      `${ACTION_LABEL[result.action.code]} (${result.action.code}, ${result.action.severity})`,
-    );
+    text(sheetAction, ACTION_LABEL[result.action.code]);
     const tail =
       latest === null || latest.healthy_tail === null
         ? "healthy_tail=null (no matching 14-day reference)"
         : `healthy_tail=${latest.healthy_tail.toFixed(2)} (n=${latest.reference_n})`;
     text(
       sheetCodes,
-      `run=${result.run_id} model=${result.model_rev} action=${result.action.code} ${tail} as_of=${result.as_of}`,
+      `run=${result.run_id} model=${result.model_rev} action=${result.action.code} severity=${result.action.severity} ${tail} as_of=${result.as_of} warnings=${result.warnings.length === 0 ? "none" : result.warnings.join(",")}`,
     );
     text(
       sheetProvenance,
-      `Provenance: weather ${result.source.weather}, readings ${result.source.telemetry}, warnings ${
-        result.warnings.length === 0 ? "none" : result.warnings.join(", ")
-      }.`,
+      `Provenance: weather ${result.source.weather}, readings ${result.source.telemetry}. ${
+        result.warnings.length === 0
+          ? "No warnings."
+          : `${result.warnings.length} warning${result.warnings.length === 1 ? "" : "s"}, listed on screen and coded in the line above.`
+      }`,
     );
 
     // The print root is a clone of the rendered sheet, with ids stripped so the page
@@ -707,7 +713,11 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
         const recorded = document.createElement("td");
         recorded.textContent = dayClock(item.recorded_at);
         const action = document.createElement("td");
-        action.textContent = `${ACTION_LABEL[item.action_code]} (${item.action_code})`;
+        action.textContent = ACTION_LABEL[item.action_code];
+        const actionCode = document.createElement("span");
+        actionCode.className = "mono";
+        actionCode.textContent = ` ${item.action_code}`;
+        action.append(actionCode);
         const run = document.createElement("td");
         run.className = "mono";
         run.textContent = item.run_id;
@@ -721,3 +731,4 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
     setSaveAvailable,
   };
 }
+

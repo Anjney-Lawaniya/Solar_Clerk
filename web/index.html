@@ -95,10 +95,10 @@
       </nav>
 
       <p class="banner banner--offline" id="offline-banner" hidden>
-        <strong>Offline replay.</strong>
+        <strong>Showing a saved result.</strong>
         <span id="offline-detail">
-          The API could not be reached, so this is the bundled v1 result computed
-          earlier. It is real engine output, not a live run.
+          The API could not be reached, so this is the result saved from an earlier
+          run, not a live one. The numbers are real engine output.
         </span>
         <button type="button" class="button button--secondary button--small" id="offline-retry">Try the API again</button>
       </p>
@@ -213,6 +213,11 @@
                 spellcheck="false"
                 placeholder="date,energy_kwh&#10;2024-01-12,11.6&#10;2024-01-13,8.9"
               ></textarea>
+              <div class="button-row button-row--tight">
+                <button type="button" class="button button--secondary button--small" id="csv-apply" disabled>
+                  Use these rows
+                </button>
+              </div>
             </div>
           </div>
 
@@ -646,3 +651,4 @@
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
+

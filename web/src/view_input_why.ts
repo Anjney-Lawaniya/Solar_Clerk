@@ -28,6 +28,8 @@ import type {
 
 /** The 31-row ceiling the contract applies to a CSV run. */
 const CSV_MAX_ROWS = 31;
+/** The same plain decimal the contract accepts: digits, then at most three places. */
+const PLAIN_DECIMAL = /^\d+(\.\d{1,3})?$/;
 /** The decoded image ceiling for POST /v1/imports. */
 const IMPORT_MAX_BYTES = 1024 * 1024;
 /** Longest canvas edge kept when re-encoding: enough for a table, small enough to send. */
@@ -62,6 +64,8 @@ export interface InputWhyView {
   setBusy(busy: boolean): void;
   setStatus(text: string, tone: StatusTone): void;
   setImport(state: ImportUi): void;
+  /** Another source took over (a preset or a reviewed screenshot): say so, keep the rows. */
+  noteSourceInUse(label: string): void;
   /** Provenance badge, run caption and the preset chip that is in force. */
   renderProvenance(result: RunResult | null, provenance: "api" | "static" | null, preset: PresetId | null): void;
   renderWhy(result: RunResult | null): void;
@@ -177,19 +181,38 @@ export function parseCsvText(source: string): CsvParse {
 
   const problems: string[] = [];
   const dated: { date: string; value: number }[] = [];
-  for (const line of lines.slice(1)) {
+  for (const [index, line] of lines.slice(1).entries()) {
     const cells = splitCsvLine(line);
+    const rowNumber = index + 2;
     const rawDate = cells[dateAt] ?? "";
     const rawValue = cells[valueAt] ?? "";
     if (!isIsoDate(rawDate)) {
-      problems.push(`"${rawDate}" is not a date written as YYYY-MM-DD.`);
+      problems.push(`Row ${rowNumber}: "${rawDate}" is not a date written as YYYY-MM-DD.`);
+      break;
+    }
+    if (cells.length > 2) {
+      // Two spare digits after the date are a decimal comma, not a third column.
+      const spare = cells.slice(2).join(",");
+      if (/^\d+$/.test(rawValue) && /^\d+$/.test(spare)) {
+        problems.push(
+          `Row ${rowNumber}: "${rawValue},${spare}" reads as a decimal comma. Write ${rawValue}.${spare}, not ${rawValue},${spare}.`,
+        );
+      } else {
+        problems.push(
+          `Row ${rowNumber} has ${cells.length} columns. A row is one date and one value, separated by a comma.`,
+        );
+      }
+      break;
+    }
+    if (!PLAIN_DECIMAL.test(rawValue)) {
+      problems.push(
+        rawValue.startsWith("-")
+          ? `The reading for ${rawDate} is negative, and generation cannot be.`
+          : `The reading for ${rawDate} is not a plain decimal number, like 11.6.`,
+      );
       break;
     }
     const value = Number(rawValue);
-    if (rawValue === "" || !Number.isFinite(value) || value < 0) {
-      problems.push(`The reading for ${rawDate} is not a non-negative number.`);
-      break;
-    }
     if (rawDate > todayIst()) {
       problems.push(`${rawDate} is in the future, and a reading cannot be.`);
       break;
@@ -495,18 +518,47 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
   });
 
   // ---- CSV ----------------------------------------------------------------
+  //
+  // Two ways in, one state. The button applies on demand; the debounce applies when
+  // typing stops, so a paste does not need a click. `csvInUse` records which source
+  // the last run came from: after a preset, the same rows must be applicable again
+  // instead of being swallowed by the duplicate guard.
+  const csvApply = byId<HTMLButtonElement>("csv-apply");
+  let csvInUse = false;
+  let pasteTimer: number | null = null;
+
+  const setCsvApplyEnabled = (enabled: boolean): void => {
+    csvApply.disabled = !enabled;
+  };
+
   const applyCsv = (source: string, label: string): void => {
     const parsed = parseCsvText(source);
     if (parsed.problems.length > 0) {
       setFeedback(csvFeedback, parsed.problems[0] ?? "Those rows could not be read.", "error");
+      setCsvApplyEnabled(false);
       return;
     }
-    setFeedback(csvFeedback, parsed.summary, "ok");
     const key = parsed.rows.map((row) => `${row.date}:${row.energy_kwh}`).join("|");
-    if (key === lastCsvKey) return;
+    if (key === lastCsvKey && csvInUse) {
+      setFeedback(csvFeedback, `${parsed.summary} Already in use.`, "ok");
+      return;
+    }
     lastCsvKey = key;
+    csvInUse = true;
+    setCsvApplyEnabled(true);
+    setFeedback(csvFeedback, parsed.summary, "ok");
     options.onEvent({ kind: "csv", rows: parsed.rows, label });
   };
+
+  csvApply.addEventListener("click", () => {
+    if (pasteTimer !== null) window.clearTimeout(pasteTimer);
+    const source = csvPaste.value;
+    if (source.trim() === "") {
+      setFeedback(csvFeedback, "Nothing to use yet: paste the rows or choose a file.", "idle");
+      return;
+    }
+    applyCsv(source, "pasted rows");
+  });
 
   csvFile.addEventListener("change", () => {
     const file = csvFile.files?.[0];
@@ -521,21 +573,24 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
     reader.readAsText(file);
   });
 
-  let pasteTimer: number | null = null;
   csvPaste.addEventListener("input", () => {
     if (pasteTimer !== null) window.clearTimeout(pasteTimer);
     const source = csvPaste.value;
     if (source.trim() === "") {
       setFeedback(csvFeedback, "No readings loaded. A preset needs nothing from you.", "idle");
       lastCsvKey = "";
+      csvInUse = false;
+      setCsvApplyEnabled(false);
       return;
     }
     const parsed = parseCsvText(source);
     if (parsed.problems.length > 0) {
       setFeedback(csvFeedback, parsed.problems[0] ?? "Those rows could not be read.", "error");
+      setCsvApplyEnabled(false);
       return;
     }
-    setFeedback(csvFeedback, `${parsed.summary} Sending when you pause.`, "warn");
+    setCsvApplyEnabled(true);
+    setFeedback(csvFeedback, `${parsed.summary} Sending when you pause, or press Use these rows.`, "warn");
     pasteTimer = window.setTimeout(() => {
       applyCsv(source, "pasted rows");
     }, 700);
@@ -789,7 +844,25 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
     );
   };
 
+  const noteSourceInUse = (label: string): void => {
+    // Another source is now the ledger's input: the rows stay on screen, but they are
+    // no longer in use, and the same rows must be applicable again afterwards.
+    if (pasteTimer !== null) window.clearTimeout(pasteTimer);
+    const hadRows = csvPaste.value.trim() !== "";
+    csvInUse = false;
+    lastCsvKey = "";
+    csvFile.value = "";
+    if (hadRows) {
+      setFeedback(
+        csvFeedback,
+        `Rows above are not in use: ${label} is the current input. Press Use these rows to go back to them.`,
+        "idle",
+      );
+    }
+  };
+
   return {
+    noteSourceInUse,
     ratings(): SiteRatings {
       const dc = Number(dcInput.value);
       const ac = Number(acInput.value);
@@ -818,3 +891,4 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
     renderWhy,
   };
 }
+

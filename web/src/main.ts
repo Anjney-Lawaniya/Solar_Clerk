@@ -41,7 +41,7 @@ import type {
 } from "./contracts";
 import { mountInputWhy } from "./view_input_why";
 import type { InputEvent, SiteRatings } from "./view_input_why";
-import { mountActions } from "./view_actions";
+import { mountActions, actionLabel } from "./view_actions";
 
 /**
  * The site block a custom run uses. Geometry and the SAPM case come from the locked
@@ -180,7 +180,7 @@ function showOffline(show: boolean, result: RunResult | null): void {
   if (offlineBanner === null) return;
   offlineBanner.hidden = !show;
   if (show && offlineDetail !== null && result !== null) {
-    offlineDetail.textContent = `The API could not be reached, so this is the bundled v1 result computed for ${friendlyClock(result.as_of)}. It is real engine output, not a live run. Start the backend and press try again.`;
+    offlineDetail.textContent = `The API could not be reached, so this is the result saved from ${friendlyClock(result.as_of)}. It is real engine output, not a live run. Start the backend, then press Try the API again.`;
   }
 }
 
@@ -292,13 +292,13 @@ async function run(request: RunRequest, note: string): Promise<void> {
       const source =
         request.source.kind === "preset" ? `preset ${request.source.preset_id}` : `your own readings`;
       inputView.setStatus(
-        `Ran ${source}. Action ${outcome.result.action.code}, clock ${friendlyClock(outcome.result.as_of)}.`,
+        `Ran ${source}. Action: ${actionLabel(outcome.result.action.code)}, clock ${friendlyClock(outcome.result.as_of)}.`,
         "ok",
       );
       await refreshEvidence();
     } else {
       inputView.setStatus(
-        "The API did not answer, so the bundled replay is on screen. Nothing was invented to fill the gap.",
+        `The API did not answer, so this is the saved result from ${friendlyClock(outcome.result.as_of)}. It is real engine output, not a live run: start the backend, then press Try the API again.`,
         "warn",
       );
     }
@@ -316,6 +316,7 @@ function runPreset(preset: PresetId): void {
   state.preset = preset;
   state.rows = null;
   state.reviewedImportId = null;
+  inputView.noteSourceInUse(`the ${preset} preset`);
   void run(presetRequest(preset), `Running the ${preset} preset.`);
 }
 
@@ -399,6 +400,7 @@ async function handleInput(event: InputEvent): Promise<void> {
       state.preset = null;
       state.rows = event.rows;
       state.reviewedImportId = event.importId;
+      inputView.noteSourceInUse("the reviewed screenshot rows");
       await run(customRequest(event.rows, event.importId), "Running the reviewed rows.");
       return;
     }
@@ -434,3 +436,4 @@ offlineRetry?.addEventListener("click", () => {
 });
 
 void bootstrap();
+
