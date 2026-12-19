@@ -247,6 +247,11 @@
               <div class="import-slot__intro">
                 <h3 class="import-slot__title">Read a screenshot of your generation table</h3>
                 <p class="import-slot__sub">PNG or JPEG, up to 1 MiB. You check every row before it is used.</p>
+                <!-- The second way in: a recorded extraction from a local run, for a reader
+                     who would rather not upload a file at all. -->
+                <button type="button" class="link-button" id="import-recorded">
+                  See a recorded extraction
+                </button>
               </div>
               <label class="file-button file-button--secondary" for="import-file">
                 <span class="file-button__icon" aria-hidden="true">&#8679;</span>
@@ -256,7 +261,7 @@
             </div>
 
             <div class="import-slot__body" id="import-body" hidden>
-              <div class="import-slot__columns">
+              <div class="import-slot__columns" id="import-columns">
                 <figure class="import-slot__preview">
                   <img id="import-preview" alt="The screenshot chosen for extraction" />
                   <figcaption id="import-preview-caption">No image chosen.</figcaption>
@@ -286,8 +291,11 @@
               </div>
 
               <div class="import-review" id="import-review" hidden>
-                <h4 class="import-review__title">Check every row before it is used</h4>
-                <p class="import-review__note">
+                <!-- Shown only for the recorded extraction, so nobody reads the fixture as
+                     their own upload. src/view_input_why.ts fills and hides it. -->
+                <p class="import-review__provenance" id="import-review-provenance" hidden></p>
+                <h4 class="import-review__title" id="import-review-title">Check every row before it is used</h4>
+                <p class="import-review__note" id="import-review-note">
                   Left is the screenshot you sent. Right is what was read out of it. If a
                   date or a number is wrong, go back to the CSV and type the rows.
                 </p>
@@ -321,6 +329,11 @@
                 <p class="import-refusal__reason" id="import-refusal-reason"></p>
                 <p class="import-refusal__help" id="import-refusal-help"></p>
                 <div class="button-row">
+                  <!-- Offered only when the refusal is AI_UNAVAILABLE: there is no model
+                       here, so the recorded extraction is the honest way to show the flow. -->
+                  <button type="button" class="button button--primary" id="import-recorded-load" hidden>
+                    Load the recorded extraction
+                  </button>
                   <button type="button" class="button button--secondary" id="import-back-csv">Type the rows as CSV</button>
                   <button type="button" class="button button--secondary" id="import-back-preset">Back to a demo</button>
                 </div>

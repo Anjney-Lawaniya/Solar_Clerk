@@ -35,6 +35,18 @@ const IMPORT_MAX_BYTES = 1024 * 1024;
 /** Longest canvas edge kept when re-encoding: enough for a table, small enough to send. */
 const IMPORT_MAX_EDGE_PX = 1600;
 
+/**
+ * The recorded extraction shipped with the build: one table read on a local run with
+ * Strands and qwen3-vl, kept as a fixture beside the page. The CSV is the seven rows
+ * that run produced and the PNG is the table it read. Both are fetched relative to the
+ * page, so the same build works from a project path and from the domain root.
+ */
+const RECORDED_CSV_PATH = "lab/sample.csv";
+const RECORDED_IMAGE_PATH = "lab/image-table-ok.png";
+
+/** Which backend this page is talking to, for the one refusal that depends on it. */
+export type Deployment = "cloud" | "local";
+
 export interface SiteRatings {
   dc_kwp: number;
   ac_kw: number;
@@ -47,13 +59,17 @@ export type InputEvent =
   | { kind: "csv"; rows: ReadingRow[]; label: string }
   | { kind: "import-submit"; mime: "image/jpeg"; dataB64: string; byteSize: number }
   | { kind: "import-reviewed"; importId: string; rows: ReadingRow[] }
+  /** The recorded rows, confirmed: they run as an ordinary CSV run, with no import id. */
+  | { kind: "recorded-confirm"; rows: ReadingRow[] }
   | { kind: "import-reset" };
 
 export type ImportUi =
   | { kind: "idle" }
   | { kind: "pending"; note: string }
   | { kind: "review"; importId: string; rows: ReadingRow[] }
-  | { kind: "refused"; reason: RefusalReason }
+  /** The shipped fixture on the review grid: a recording, never the visitor's upload. */
+  | { kind: "recorded"; rows: ReadingRow[] }
+  | { kind: "refused"; reason: RefusalReason; deployment: Deployment }
   | { kind: "error"; message: string };
 
 export type StatusTone = "idle" | "ok" | "warn" | "error";
@@ -350,7 +366,10 @@ async function reencodeImage(file: File): Promise<Encoded> {
 // Refusal wording: one plain sentence per contract reason code
 // --------------------------------------------------------------------------- //
 
-const REFUSAL_TEXT: Record<RefusalReason, string> = {
+/** Every refusal except the one that depends on where the page is running. */
+type PlainRefusal = Exclude<RefusalReason, "AI_UNAVAILABLE">;
+
+const REFUSAL_TEXT: Record<PlainRefusal, string> = {
   NOT_TABLE: "That image is not a table of daily readings.",
   INVALID_SCHEMA:
     "The table was not in the shape this reader accepts, or the image was too large or not a real PNG or JPEG.",
@@ -360,11 +379,10 @@ const REFUSAL_TEXT: Record<RefusalReason, string> = {
   COUNTER_RESET: "A cumulative reading goes backwards, which a meter cannot do.",
   PHYSICAL_BOUND: "A reading is outside what this array could physically produce in a day.",
   MANUAL_CHECK: "A value could not be read with confidence, so a person has to check it.",
-  AI_UNAVAILABLE: "The extraction service was not available, so nothing was read.",
   TIMEOUT: "Extraction took too long and was stopped.",
 };
 
-const REFUSAL_HELP: Record<RefusalReason, string> = {
+const REFUSAL_HELP: Record<PlainRefusal, string> = {
   NOT_TABLE: "Photograph or crop the printed table so only the rows and header are in frame.",
   INVALID_SCHEMA: "Crop to the table itself, or save it again as a plain PNG or JPEG.",
   UNIT_OR_METER: "Use the AC generation column of the inverter app or the meter, in kWh per day.",
@@ -372,9 +390,45 @@ const REFUSAL_HELP: Record<RefusalReason, string> = {
   COUNTER_RESET: "Use the daily generation column instead of the lifetime counter.",
   PHYSICAL_BOUND: "Check the reading against the inverter display for that day.",
   MANUAL_CHECK: "Type the two or three uncertain rows as CSV and run them that way.",
-  AI_UNAVAILABLE: "Nothing was charged for this attempt. Try again later, or type the rows as CSV.",
   TIMEOUT: "Try again with a smaller crop, or type the rows as CSV.",
 };
+
+/**
+ * AI_UNAVAILABLE says what is actually wrong at that moment, so the reader knows the
+ * file was thrown away and that what follows is a recording. The public build runs on
+ * the AWS Free Plan, which refuses every Bedrock call; a backend on this machine may
+ * simply have no model started, and saying so there would be the same kind of lie in
+ * the other direction.
+ */
+const AI_UNAVAILABLE_TEXT: Record<Deployment, { reason: string; help: string }> = {
+  cloud: {
+    reason:
+      "This public deployment runs without a model. The AWS Free Plan refuses every " +
+      "Bedrock call, so no screenshot can be read here.",
+    help:
+      "The image you chose was discarded and nothing was read from it. The extraction " +
+      "below is a recorded one from a local run.",
+  },
+  local: {
+    reason: "This backend has no model attached, so the screenshot could not be read.",
+    help:
+      "The image you chose was discarded and nothing was read from it. Open the " +
+      "recorded extraction below, or type the rows as CSV.",
+  },
+};
+
+/** The one line above the review grid when the rows are a recording, not an upload. */
+const RECORDED_LINE =
+  "Recorded extraction from a local run with Strands and qwen3-vl, not from the file " +
+  "you uploaded.";
+
+const RECORDED_NOTE =
+  "Left is the recorded screenshot from that run. Right is what was read out of it " +
+  "there. Confirming runs these rows as a CSV run against the live API.";
+
+const LIVE_NOTE =
+  "Left is the screenshot you sent. Right is what was read out of it. If a date or a " +
+  "number is wrong, go back to the CSV and type the rows.";
 
 // --------------------------------------------------------------------------- //
 // Mount
@@ -398,6 +452,7 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
 
   const importSlot = byId<HTMLDivElement>("import-slot");
   const importBody = byId<HTMLDivElement>("import-body");
+  const importColumns = byId<HTMLDivElement>("import-columns");
   const importFile = byId<HTMLInputElement>("import-file");
   const importConsent = byId<HTMLInputElement>("import-consent");
   const importPreview = byId<HTMLImageElement>("import-preview");
@@ -407,10 +462,15 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
   const importClear = byId<HTMLButtonElement>("import-clear");
   const importStatus = byId<HTMLParagraphElement>("import-status");
   const importReview = byId<HTMLDivElement>("import-review");
+  const importReviewProvenance = byId<HTMLParagraphElement>("import-review-provenance");
+  const importReviewTitle = byId<HTMLHeadingElement>("import-review-title");
+  const importReviewNote = byId<HTMLParagraphElement>("import-review-note");
   const importReviewImage = byId<HTMLImageElement>("import-review-image");
   const importReviewRows = byId<HTMLTableSectionElement>("import-review-rows");
   const importConfirm = byId<HTMLButtonElement>("import-confirm");
   const importCancel = byId<HTMLButtonElement>("import-cancel");
+  const importRecorded = byId<HTMLButtonElement>("import-recorded");
+  const importRecordedLoad = byId<HTMLButtonElement>("import-recorded-load");
   const importRefusal = byId<HTMLDivElement>("import-refusal");
   const importRefusalTitle = byId<HTMLHeadingElement>("import-refusal-title");
   const importRefusalReason = byId<HTMLParagraphElement>("import-refusal-reason");
@@ -438,6 +498,8 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
   let importState: ImportUi = { kind: "idle" };
   let pendingImportId: string | null = null;
   let pendingImportRows: ReadingRow[] = [];
+  /** Where the rows on the review grid came from: the upload, or the shipped recording. */
+  let reviewMode: "live" | "recorded" = "live";
   let lastCsvKey = "";
 
   const setFeedback = (node: HTMLElement, message: string, tone: StatusTone): void => {
@@ -445,12 +507,24 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
     node.dataset["tone"] = tone;
   };
 
+  /** The recorded fixture, addressed relative to the page so a project path works. */
+  const recordedImageUrl = (): string => new URL(RECORDED_IMAGE_PATH, document.baseURI).href;
+
   const setImportState = (next: ImportUi): void => {
     importState = next;
     const expanded = encoded !== null || next.kind !== "idle";
-    importSlot.dataset["state"] = next.kind === "idle" ? "collapsed" : next.kind === "review" ? "review" : next.kind === "refused" ? "refused" : "expanded";
+    const showingReview = next.kind === "review" || next.kind === "recorded";
+    importSlot.dataset["state"] =
+      next.kind === "idle"
+        ? "collapsed"
+        : showingReview
+          ? "review"
+          : next.kind === "refused"
+            ? "refused"
+            : "expanded";
     importBody.hidden = !expanded;
-    importReview.hidden = next.kind !== "review";
+    importColumns.hidden = next.kind === "recorded";
+    importReview.hidden = !showingReview;
     importRefusal.hidden = next.kind !== "refused";
     importUpload.disabled = encoded === null || !importConsent.checked || next.kind === "pending";
 
@@ -458,9 +532,27 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
     if (next.kind === "idle") setFeedback(importStatus, "", "idle");
     if (next.kind === "error") setFeedback(importStatus, next.message, "error");
 
-    if (next.kind === "review") {
-      setFeedback(importStatus, `Extraction finished: ${next.rows.length} rows to check.`, "ok");
-      importReviewImage.src = encoded?.previewUrl ?? "";
+    if (next.kind === "review" || next.kind === "recorded") {
+      const recorded = next.kind === "recorded";
+      reviewMode = recorded ? "recorded" : "live";
+      text(importReviewProvenance, recorded ? RECORDED_LINE : "");
+      importReviewProvenance.hidden = !recorded;
+      text(importReviewTitle, "Check every row before it is used");
+      text(importReviewNote, recorded ? RECORDED_NOTE : LIVE_NOTE);
+      text(importCancel, recorded ? "Close the recorded extraction" : "Discard the screenshot");
+      if (recorded) {
+        importReviewImage.src = recordedImageUrl();
+        importReviewImage.alt = "The recorded generation table from a local run";
+        setFeedback(
+          importStatus,
+          `Recorded extraction loaded: ${next.rows.length} rows to check. Nothing was read from an upload.`,
+          "idle",
+        );
+      } else {
+        importReviewImage.src = encoded?.previewUrl ?? "";
+        importReviewImage.alt = "The screenshot that was extracted";
+        setFeedback(importStatus, `Extraction finished: ${next.rows.length} rows to check.`, "ok");
+      }
       importReviewRows.replaceChildren();
       for (const row of next.rows) {
         const tr = document.createElement("tr");
@@ -471,16 +563,62 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
         tr.append(dateCell, valueCell);
         importReviewRows.append(tr);
       }
-      pendingImportId = next.importId;
+      pendingImportId = recorded ? null : next.importId;
       pendingImportRows = next.rows;
     }
 
     if (next.kind === "refused") {
       text(importRefusalTitle, `The screenshot was refused: ${next.reason}`);
-      text(importRefusalReason, REFUSAL_TEXT[next.reason]);
-      text(importRefusalHelp, REFUSAL_HELP[next.reason]);
+      if (next.reason === "AI_UNAVAILABLE") {
+        const words = AI_UNAVAILABLE_TEXT[next.deployment];
+        text(importRefusalReason, words.reason);
+        text(importRefusalHelp, words.help);
+      } else {
+        text(importRefusalReason, REFUSAL_TEXT[next.reason]);
+        text(importRefusalHelp, REFUSAL_HELP[next.reason]);
+      }
+      // The recording is only offered when the model is the thing that is missing.
+      importRecordedLoad.hidden = next.reason !== "AI_UNAVAILABLE";
       setFeedback(importStatus, "Nothing from that image was used.", "error");
     }
+  };
+
+  /**
+   * Read the recorded table that ships with the build. The rows come from the CSV
+   * beside the PNG, so the grid and the fixture cannot drift apart, and a failure here
+   * says so instead of showing an empty review.
+   */
+  const openRecorded = async (): Promise<void> => {
+    let rows: ReadingRow[];
+    try {
+      const response = await fetch(new URL(RECORDED_CSV_PATH, document.baseURI).href, {
+        headers: { Accept: "text/csv" },
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        setImportState({
+          kind: "error",
+          message: `The recorded table answered HTTP ${response.status}. Type the rows as CSV instead.`,
+        });
+        return;
+      }
+      const parsed = parseCsvText(await response.text());
+      if (parsed.problems.length > 0 || parsed.rows.length === 0) {
+        setImportState({
+          kind: "error",
+          message: "The recorded table could not be read. Type the rows as CSV instead.",
+        });
+        return;
+      }
+      rows = parsed.rows;
+    } catch {
+      setImportState({
+        kind: "error",
+        message: "The recorded table could not be fetched. Type the rows as CSV instead.",
+      });
+      return;
+    }
+    setImportState({ kind: "recorded", rows });
   };
 
   const resetImportFile = (): void => {
@@ -672,8 +810,22 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
   });
 
   importConfirm.addEventListener("click", () => {
-    if (pendingImportId === null || pendingImportRows.length === 0) return;
+    if (pendingImportRows.length === 0) return;
+    if (reviewMode === "recorded") {
+      options.onEvent({ kind: "recorded-confirm", rows: pendingImportRows });
+      return;
+    }
+    if (pendingImportId === null) return;
     options.onEvent({ kind: "import-reviewed", importId: pendingImportId, rows: pendingImportRows });
+  });
+
+  // Two ways into the same recording: the header link, for a reader who would rather
+  // not upload a file, and the button the refusal offers when the model is missing.
+  importRecorded.addEventListener("click", () => {
+    void openRecorded();
+  });
+  importRecordedLoad.addEventListener("click", () => {
+    void openRecorded();
   });
 
   importCancel.addEventListener("click", () => {

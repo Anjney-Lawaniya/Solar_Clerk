@@ -1,0 +1,2129 @@
+/* Solar_Clerk/web/styles.css
+   Plain shell for the Solar Clerk ledger, warmed at the top by the sun bar. No
+   framework, no imports, no external font or image.
+
+   Colour: white ground, #111827 ink, #4B5563 slate, hairlines at #E5E7EB. Amber is
+   the sun: the header bar, the border on every input, the numbered step and the
+   primary button. Every badge carries its word as well as its colour, so a greyscale
+   print and a colour-blind reader get the same information.
+
+   Form: a four-step border scale, so nesting reads at a glance. The section panel is
+   the heaviest at 2px, an inner card is 1px and darker, a box inside a card is 1px
+   and lighter, and a rule inside a box is a hairline. Charts carry the lightest edge
+   on a warm ground so a graph never reads as another card. Corners are 8px, and the
+   only shadow is the ring on a focused control and the Data info panel, which floats.
+
+   Type: one stack that carries Devanagari and the rupee sign (U+20B9) on screen and
+   in a printed PDF, with tabular figures wherever numbers line up. */
+
+:root {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --ink: #111827;
+  --muted: #4b5563;
+  --accent: #d97706;
+  --accent-strong: #b45309;
+  --accent-press: #92400e;
+  --secondary: #2563eb;
+  --secondary-strong: #1d4ed8;
+  --secondary-press: #1e40af;
+  --success: #047857;
+  --warning: #b91c1c;
+  --border: #e5e7eb;
+  --border-strong: #e5e7eb;
+  --neutral-soft: #f3f4f6;
+
+  --accent-soft: #fef3c7;
+  --secondary-soft: #dbeafe;
+  --success-soft: #d1fae5;
+  --warning-soft: #fee2e2;
+  --ink-soft: #374151;
+
+  /* The sun: the bar, the input edge and the warm grounds. */
+  --sun-top: #fffdf7;
+  --sun-mid: #fdf3dd;
+  --sun-bottom: #fbe8c3;
+  --sun-line: #dfa44a;
+  --sun-edge: #e8c88c;
+  --sun-tint: #fffaf0;
+
+  /* The four-step border scale, dark to hairline. */
+  --edge-panel: #6b7280;
+  --edge-card: #9ca3af;
+  --edge-box: #c7cfd8;
+  --edge-rule: #e5e7eb;
+
+  --font-sans:
+    "Noto Sans", "Noto Sans Devanagari", "Nirmala UI", "Segoe UI", system-ui,
+    -apple-system, Roboto, "DejaVu Sans", Arial, sans-serif;
+  --font-mono: "Noto Sans Mono", "DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius: 8px;
+  --radius-sm: 6px;
+  --gap: 1rem;
+  --gap-lg: 1.5rem;
+  --measure: 68ch;
+  --page: 78rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  line-height: 1.22;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  font-size: clamp(1.2rem, 1.02rem + 0.9vw, 1.6rem);
+}
+
+h2 {
+  font-size: clamp(1.15rem, 1.05rem + 0.5vw, 1.4rem);
+}
+
+h3 {
+  font-size: 1.02rem;
+}
+
+h4 {
+  font-size: 0.95rem;
+}
+
+p {
+  margin: 0 0 0.6rem;
+}
+
+p:last-child {
+  margin-bottom: 0;
+}
+
+a {
+  color: var(--secondary);
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 0.05em 0.3em;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--neutral-soft);
+}
+
+/* Every metric, in every panel and on the sheet. */
+.num,
+.mono,
+.ledger td:not(:first-child),
+.facts dd.num,
+.callout__value,
+.chart__axis text {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 40;
+  padding: 0.6rem 1rem;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: 0 0 var(--radius-sm) 0;
+}
+
+.skip-link:focus {
+  left: 0;
+}
+
+:where(a, button, input, textarea, summary):focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Header                                                                    */
+/* ------------------------------------------------------------------------- */
+
+.site-header {
+  position: relative;
+  background: linear-gradient(180deg, var(--sun-top) 0%, var(--sun-mid) 58%, var(--sun-bottom) 100%);
+  border-bottom: 2px solid var(--sun-edge);
+}
+
+.site-header__inner {
+  display: grid;
+  gap: 0.55rem;
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: 0.85rem var(--gap) 0.7rem;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+}
+
+.brand__mark {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+}
+
+.brand__tile {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+
+.brand__stand {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.wordmark {
+  margin: 0 0 0.15rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Provenance: badges, the run date and the Data info toggle, all in the bar. */
+.topbar__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.5rem;
+  align-items: center;
+  margin-left: auto;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.prov-strip__date {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The panel floats under the whole bar: opening it moves nothing, and the toggle
+   keeps its exact pixel position. */
+.prov-details {
+  display: inline-block;
+}
+
+.prov-details__body {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: 0.9rem var(--gap) 1rem;
+  border: 2px solid var(--sun-edge);
+  border-top: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: var(--sun-top);
+  box-shadow: 0 16px 30px rgb(17 24 39 / 14%);
+}
+
+.prov-details__toggle,
+.audit__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.18rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent-press);
+  background: var(--surface);
+  border: 1px solid var(--sun-line);
+  border-radius: 999px;
+  cursor: pointer;
+  list-style: none;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.prov-details__toggle::-webkit-details-marker,
+.audit__toggle::-webkit-details-marker {
+  display: none;
+}
+
+.prov-details__toggle::after,
+.audit__toggle::after {
+  content: "\25BE";
+  font-size: 0.7em;
+  line-height: 1;
+  display: inline-block;
+  width: 0.75em;
+  text-align: center;
+}
+
+.prov-details[open] .prov-details__toggle::after,
+.audit[open] .audit__toggle::after {
+  content: "\25B4";
+}
+
+.prov-details__toggle:hover,
+.audit__toggle:hover {
+  color: var(--accent-press);
+  border-color: var(--accent);
+  background: #fff3d9;
+}
+
+.badge-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.badge-list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.55rem;
+  align-items: start;
+}
+
+.prov-details__run {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0 0 0.6rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+/* Provenance badges: the word is the whole mark. No dot, no leading glyph. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.45rem;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.badge--replay {
+  color: var(--secondary-strong);
+  background: var(--secondary-soft);
+}
+
+.badge--simulated {
+  color: #6d28d9;
+  background: #ede9fe;
+}
+
+.badge--live {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.badge--idle {
+  color: var(--muted);
+  background: transparent;
+  border-style: dashed;
+}
+
+.badge--api {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.badge--static {
+  color: var(--secondary-strong);
+  background: var(--secondary-soft);
+}
+
+.badge--urgent {
+  color: #ffffff;
+  background: var(--warning);
+  border-color: var(--warning);
+}
+
+.badge--watch {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.badge--info {
+  color: var(--secondary);
+  background: var(--secondary-soft);
+}
+
+/* Navigation: pills on the sun bar, so a tab reads as something you press. */
+.site-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.88rem;
+}
+
+.site-nav a {
+  display: inline-block;
+  padding: 0.26rem 0.75rem;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  background: var(--sun-top);
+  border: 1px solid var(--sun-edge);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.site-nav a:hover {
+  color: var(--accent-press);
+  border-color: var(--accent);
+  background: #fff3d9;
+}
+
+.site-nav a:active {
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent-strong);
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.banner[hidden] {
+  display: none;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Panels                                                                    */
+/* ------------------------------------------------------------------------- */
+
+main {
+  display: grid;
+  gap: var(--gap-lg);
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: 0 var(--gap) var(--gap-lg);
+}
+
+.panel {
+  border: 2px solid var(--edge-panel);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: var(--gap-lg) var(--gap);
+}
+
+/* The action panel is told apart by its heading rule, not by an edge stripe. */
+.panel--action .panel__header {
+  border-bottom: 2px solid var(--accent);
+}
+
+.panel__step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  margin-right: 0.45rem;
+  border: 1px solid var(--sun-line);
+  border-radius: 999px;
+  background: var(--sun-tint);
+  color: var(--accent-press);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  vertical-align: 0.06em;
+}
+
+.panel__header {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: var(--gap);
+  padding-bottom: var(--gap);
+  border-bottom: 1px solid var(--border);
+}
+
+.panel__note {
+  max-width: var(--measure);
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.panel__body {
+  display: grid;
+  gap: var(--gap-lg);
+}
+
+.panel__body--split {
+  gap: var(--gap);
+}
+
+@media (min-width: 56rem) {
+  .panel__body--split {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
+
+.card {
+  border: 1px solid var(--edge-card);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: var(--gap);
+}
+
+.card h3 {
+  margin-bottom: 0.7rem;
+}
+
+.fineprint {
+  max-width: var(--measure);
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin: 0;
+}
+
+.empty {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-style: normal;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Controls                                                                  */
+/* ------------------------------------------------------------------------- */
+
+.control-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.control-group legend {
+  padding: 0;
+  margin-bottom: 0.5rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.chip-row {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.chip {
+  position: relative;
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.6rem 0.8rem;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: #fffdf8;
+  border: 1px solid var(--sun-line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.chip:hover {
+  border-color: var(--accent);
+  background: #fff3d9;
+}
+
+.chip:active {
+  border-color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+/* The chosen demo: a solid amber edge, a tint and a tick, so it can never be
+   mistaken for a passive box. */
+.chip[aria-pressed="true"] {
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+.chip[aria-pressed="true"]::after {
+  content: "\2713";
+  position: absolute;
+  top: 0.4rem;
+  right: 0.55rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--accent-press);
+}
+
+.chip[aria-pressed="true"] .chip__title {
+  padding-right: 1.1rem;
+}
+
+.chip__title {
+  font-weight: 650;
+  font-size: 0.95rem;
+}
+
+.chip__hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.chip:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.control-grid {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+
+.control-grid--wide {
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+
+.control-block {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.field--inline {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 12rem;
+}
+
+.field__label {
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.field__hint {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.field__input {
+  width: 100%;
+  padding: 0.42rem 0.55rem;
+  font: inherit;
+  font-size: 0.92rem;
+  color: var(--ink);
+  background: #fffdf8;
+  border: 2px solid var(--sun-line);
+  border-radius: var(--radius-sm);
+}
+
+.field__input:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.field__input:focus-visible {
+  border-color: var(--accent-strong);
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 1px;
+}
+
+.field__input--number {
+  max-width: 9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.field__input--area {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  resize: vertical;
+}
+
+.field__input:disabled {
+  background: var(--neutral-soft);
+  color: var(--muted);
+}
+
+/* A file input is not a button, so it hides inside one that is. The input keeps
+   its id, its name and its focus, and the label does the looking. */
+.file-button {
+  position: relative;
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+  justify-self: start;
+  padding: 0.48rem 0.95rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: #fffdf8;
+  border: 2px solid var(--sun-line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.file-button:hover {
+  color: var(--accent-press);
+  border-color: var(--accent);
+  background: #fff3d9;
+}
+
+.file-button:active {
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent-press);
+}
+
+.file-button:focus-within {
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgb(37 99 235 / 18%);
+}
+
+.file-button--secondary {
+  color: var(--ink);
+  border-color: var(--sun-line);
+}
+
+.file-button--secondary:hover {
+  color: var(--accent-press);
+  border-color: var(--accent);
+  background: #fff3d9;
+}
+
+.file-button--secondary:active {
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent-strong);
+}
+
+.file-button__icon {
+  font-size: 1em;
+  line-height: 1;
+}
+
+/* Present, focusable, invisible: the label is the button. */
+.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.check {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5rem;
+  align-items: start;
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+
+.check input[type="checkbox"] {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0.12rem 0 0;
+  background: #fffdf8;
+  border: 2px solid var(--sun-line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.check input[type="checkbox"]::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 2px;
+  background: var(--accent-strong);
+  transform: scale(0);
+  transition: transform 90ms ease;
+}
+
+.check input[type="checkbox"]:checked::before {
+  transform: scale(1);
+}
+
+.check input[type="checkbox"]:hover {
+  border-color: var(--accent);
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.button-row--tight {
+  gap: 0.4rem;
+}
+
+/* Buttons look like buttons: pointer, solid fill, darker hover, a press you can
+   see, and a ring when the keyboard reaches them. */
+.button {
+  padding: 0.5rem 0.95rem;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease,
+    box-shadow 120ms ease, transform 60ms ease;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: #fffbeb;
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgb(37 99 235 / 18%);
+}
+
+/* Primary: solid amber with white text. */
+.button--primary {
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.button--primary:hover:not(:disabled) {
+  color: #ffffff;
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+.button--primary:active:not(:disabled) {
+  background: var(--accent-press);
+  border-color: var(--accent-press);
+}
+
+/* Secondary: white with a crisp blue edge and a tinted hover. */
+.button--secondary {
+  color: var(--secondary-strong);
+  background: var(--surface);
+  border-color: var(--secondary);
+}
+
+.button--secondary:hover:not(:disabled) {
+  color: var(--secondary-press);
+  background: var(--secondary-soft);
+  border-color: var(--secondary-strong);
+}
+
+.button--secondary:active:not(:disabled) {
+  color: #ffffff;
+  background: var(--secondary);
+  border-color: var(--secondary-press);
+}
+
+.button--small {
+  padding: 0.28rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.status,
+.feedback {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+/* The site block on step 1: one button, its status line, and nothing else. */
+.site-locate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  align-items: center;
+}
+
+.status[data-tone="ok"],
+.feedback[data-tone="ok"] {
+  color: var(--success);
+}
+
+.status[data-tone="warn"],
+.feedback[data-tone="warn"] {
+  color: var(--warning);
+}
+
+.status[data-tone="error"],
+.feedback[data-tone="error"] {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------------- */
+/* The screenshot slot                                                       */
+/* ------------------------------------------------------------------------- */
+
+.import-slot {
+  border: 1px solid var(--edge-card);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: var(--gap);
+}
+
+.import-slot__intro {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.import-slot__sub {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* The header link into the recorded extraction: a text link, not a second button, so
+   the upload stays the one clear action and this reads as the way around it. */
+.link-button {
+  justify-self: start;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent-strong);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  color: var(--accent-press);
+}
+
+.link-button:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.import-slot[data-state="expanded"],
+.import-slot[data-state="review"],
+.import-slot[data-state="refused"] {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.import-slot__head {
+  display: grid;
+  gap: 0.6rem;
+}
+
+@media (min-width: 40rem) {
+  .import-slot__head {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+}
+
+.import-slot__title {
+  font-size: 0.95rem;
+}
+
+.import-slot__body {
+  display: grid;
+  gap: var(--gap);
+  margin-top: var(--gap);
+  padding-top: var(--gap);
+  border-top: 1px dashed var(--border-strong);
+}
+
+.import-slot__body[hidden] {
+  display: none;
+}
+
+.import-slot__columns {
+  display: grid;
+  gap: var(--gap);
+}
+
+/* The upload column is hidden for the recorded extraction: there is no upload in play,
+   and a disabled "Read the daily rows" beside a recording would read as a next step. */
+.import-slot__columns[hidden] {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .import-slot__columns {
+    grid-template-columns: minmax(10rem, 16rem) 1fr;
+    align-items: start;
+  }
+}
+
+.import-slot__preview {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.4rem;
+  background: var(--surface);
+}
+
+.import-slot__preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 14rem;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.import-slot__preview figcaption {
+  margin-top: 0.35rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.import-slot__controls {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.import-slot__note {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.import-review {
+  display: grid;
+  gap: 0.7rem;
+  padding-top: var(--gap);
+  border-top: 1px solid var(--border);
+}
+
+.import-review[hidden],
+.import-refusal[hidden] {
+  display: none;
+}
+
+.import-review__note {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+/* The line that says the rows below are a recording: a box inside the slot's card, so
+   it reads as one step lighter than the card edge and one warmer than the page. */
+.import-review__provenance {
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+  background: var(--sun-tint);
+  border: 1px solid var(--edge-box);
+  border-left: 3px solid var(--sun-line);
+  border-radius: var(--radius-sm);
+}
+
+.import-review__provenance[hidden] {
+  display: none;
+}
+
+.import-review__grid {
+  display: grid;
+  gap: var(--gap);
+}
+
+@media (min-width: 48rem) {
+  .import-review__grid {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
+
+.import-review__image {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.4rem;
+}
+
+.import-review__image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 20rem;
+  object-fit: contain;
+}
+
+.import-refusal {
+  display: grid;
+  gap: 0.5rem;
+  padding: var(--gap);
+  border: 2px solid var(--warning);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+}
+
+.import-refusal__title {
+  color: var(--warning);
+}
+
+.import-refusal__reason {
+  font-weight: 650;
+}
+
+.import-refusal__help {
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Headline                                                                  */
+/* ------------------------------------------------------------------------- */
+
+.headline {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.headline__label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0;
+}
+
+.headline__code {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* The action leads: large, bold, first thing in the section. */
+.headline__brief {
+  max-width: 60ch;
+  font-size: clamp(1.15rem, 1rem + 0.6vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.headline__brief--hi {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* The audit trail: closed by default, one click for an installer or a judge. */
+.audit {
+  margin-top: 0.3rem;
+}
+
+.audit__body {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 0.7rem;
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--edge-card);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+/* The audit record: labelled facts a person reads, then one wire line. */
+.audit-grid {
+  display: grid;
+  gap: 0.65rem 1.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  margin: 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--edge-rule);
+  font-size: 0.86rem;
+}
+
+.audit-grid__item {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.audit-grid dt {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.audit-grid dd {
+  margin: 0;
+  color: var(--ink);
+}
+
+.audit__block {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.audit__label {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.rawline {
+  margin: 0;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--edge-box);
+  border-radius: 4px;
+  background: var(--neutral-soft);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.warning-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.warning-list:empty {
+  display: none;
+}
+
+.warning {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: baseline;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--neutral-soft);
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.warning__code {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Waterfall                                                                 */
+/* ------------------------------------------------------------------------- */
+
+.waterfall-figure {
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.waterfall-figure figcaption {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.waterfall {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waterfall__empty {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.waterfall__step {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 9rem) 1fr minmax(5rem, auto);
+  gap: 0.6rem;
+  align-items: center;
+  font-size: 0.86rem;
+}
+
+.waterfall__label {
+  color: var(--ink-soft);
+}
+
+.waterfall__track {
+  position: relative;
+  height: 1.05rem;
+  border: 1px solid var(--edge-box);
+  border-radius: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--bg) 0,
+    var(--bg) calc(25% - 1px),
+    var(--border) calc(25% - 1px),
+    var(--border) 25%
+  );
+}
+
+.waterfall__bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--from, 0%);
+  width: var(--width, 0%);
+  border-radius: 2px;
+  background: var(--muted);
+}
+
+.waterfall__step--total .waterfall__bar {
+  background: var(--ink);
+}
+
+.waterfall__step--loss .waterfall__bar {
+  background: var(--accent);
+}
+
+.waterfall__step--residual .waterfall__bar {
+  background: var(--warning);
+}
+
+.waterfall__step--total .waterfall__label {
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.waterfall__value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Tables                                                                    */
+/* ------------------------------------------------------------------------- */
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--edge-box);
+  border-radius: var(--radius-sm);
+}
+
+.ledger {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.ledger caption {
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+  font-size: 0.78rem;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.ledger th,
+.ledger td {
+  padding: 0.4rem 0.7rem;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.ledger th:first-child,
+.ledger td:first-child {
+  text-align: left;
+}
+
+.ledger thead th {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.ledger tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ledger td.empty {
+  text-align: left;
+  color: var(--muted);
+  white-space: normal;
+}
+
+.ledger--compact {
+  font-size: 0.82rem;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Facts                                                                     */
+/* ------------------------------------------------------------------------- */
+
+.facts {
+  display: grid;
+  gap: 0.6rem 1.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  margin: 0;
+}
+
+.facts--compact {
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+}
+
+.facts__item {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.facts__item--key dt {
+  color: var(--accent-strong);
+}
+
+.facts__item--key dd {
+  font-weight: 700;
+}
+
+.facts dt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.facts dd.num {
+  font-size: 1.02rem;
+  font-weight: 650;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Chart                                                                     */
+/* ------------------------------------------------------------------------- */
+
+.chart {
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.chart figcaption {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.chart__svg {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--edge-box);
+  border-radius: var(--radius-sm);
+  background: var(--sun-top);
+}
+
+.chart__grid line {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.chart__grid line.chart__grid--day {
+  stroke: var(--border-strong);
+  stroke-dasharray: 3 3;
+}
+
+.chart__axis line {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.chart__axis text {
+  fill: var(--muted);
+  font-size: 9px;
+  font-family: var(--font-sans);
+}
+
+.chart__nominal-area {
+  fill: rgb(217 119 6 / 14%);
+  stroke: none;
+}
+
+.chart__nominal-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.chart__low-line {
+  fill: none;
+  stroke: var(--secondary);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  stroke-linejoin: round;
+}
+
+.chart__soc-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+
+.chart__soc-dot {
+  fill: var(--ink);
+}
+
+.chart__target-line {
+  stroke: var(--warning);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+.chart__axis-note {
+  fill: var(--muted);
+  font-size: 10px;
+  font-family: var(--font-sans);
+}
+
+.chart__target-text {
+  fill: var(--warning);
+  font-size: 8.5px;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.chart__legend li {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.swatch {
+  width: 0.9rem;
+  height: 0.35rem;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.swatch--nominal {
+  background: var(--accent);
+}
+
+.swatch--low {
+  background: var(--secondary);
+}
+
+.swatch--soc {
+  background: var(--ink);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Brief                                                                     */
+/* ------------------------------------------------------------------------- */
+
+.brief {
+  display: grid;
+  gap: 0.45rem;
+  padding: var(--gap);
+  border: 1px solid var(--edge-card);
+  border-radius: var(--radius);
+  background: var(--sun-tint);
+}
+
+.brief__line {
+  margin: 0;
+  font-size: 0.96rem;
+}
+
+.brief__line--hi {
+  color: var(--ink-soft);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Installer sheet (screen)                                                  */
+/* ------------------------------------------------------------------------- */
+
+.installer-sheet {
+  display: grid;
+  gap: 0.9rem;
+  padding: var(--gap-lg);
+  border: 1px solid var(--edge-card);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  color: #0f1b26;
+  /* A paper mat: the sheet is the one block on the page that is a printed object. */
+  box-shadow: 0 0 0 6px #f3f5f7;
+}
+
+.installer-sheet__eyebrow {
+  margin: 0 0 0.2rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #5a6b7b;
+}
+
+.installer-sheet__header h3 {
+  font-size: 1.15rem;
+}
+
+.installer-sheet__meta {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  color: #5a6b7b;
+}
+
+.installer-sheet__headline {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.installer-sheet__headline--hi {
+  font-weight: 500;
+  color: #2c3d4d;
+}
+
+.callouts {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+}
+
+.callout {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--edge-box);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+}
+
+.callout--primary {
+  border: 2px solid #e3a55a;
+  background: #fffdf9;
+}
+
+.callout__label {
+  margin: 0 0 0.15rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #5a6b7b;
+}
+
+.callout__value {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0f1b26;
+}
+
+.installer-sheet__action {
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--edge-box);
+  border-radius: var(--radius-sm);
+}
+
+.installer-sheet__label {
+  margin: 0 0 0.2rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #5a6b7b;
+}
+
+.installer-sheet__action-en {
+  margin: 0 0 0.2rem;
+  font-size: 0.92rem;
+}
+
+.installer-sheet__action-hi {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #2c3d4d;
+}
+
+.installer-sheet__writein {
+  margin: 0;
+  font-size: 0.92rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: baseline;
+}
+
+.writein-line {
+  display: inline-block;
+  min-width: 10rem;
+  border-bottom: 1px solid #0f1b26;
+  height: 1.05em;
+}
+
+.installer-sheet__footer {
+  display: grid;
+  gap: 0.55rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--edge-box);
+  font-size: 0.74rem;
+  color: #5a6b7b;
+}
+
+.sheet-facts {
+  display: grid;
+  gap: 0.45rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  margin: 0;
+}
+
+.sheet-facts__item {
+  display: grid;
+  gap: 0.05rem;
+}
+
+.sheet-facts dt,
+.sheet-facts__label {
+  margin: 0;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #5a6b7b;
+}
+
+.sheet-facts dd {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #0f1b26;
+}
+
+.sheet-warnings {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.sheet-raw {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.sheet-raw .mono {
+  font-size: 0.66rem;
+  color: #3c4c5c;
+  overflow-wrap: anywhere;
+}
+
+.installer-sheet__footer .mono {
+  font-size: 0.7rem;
+  color: #3c4c5c;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Footer                                                                    */
+/* ------------------------------------------------------------------------- */
+
+.site-footer {
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: var(--gap) var(--gap) var(--gap-lg);
+  border-top: 1px solid var(--edge-rule);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.site-footer a {
+  color: var(--secondary);
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.1rem;
+  margin: 0 0 0.7rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.84rem;
+}
+
+.footer-links a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid var(--sun-edge);
+  padding-bottom: 1px;
+}
+
+.footer-links a:hover {
+  color: var(--accent-press);
+  border-color: var(--accent);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Print: one white A4 page, the installer sheet and nothing else            */
+/* ------------------------------------------------------------------------- */
+
+.print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff;
+    color: #0f1b26;
+  }
+
+  body::before {
+    display: none !important;
+  }
+
+  body > * {
+    display: none !important;
+  }
+
+  #print-sheet {
+    display: block !important;
+    position: static;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #ffffff;
+    color: #0f1b26;
+    font-family: "Noto Sans", "Nirmala UI", "Segoe UI", sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.42;
+  }
+
+  #print-sheet * {
+    font-family: "Noto Sans", "Nirmala UI", "Segoe UI", sans-serif;
+    color: #0f1b26;
+    box-shadow: none !important;
+  }
+
+  #print-sheet .mono,
+  #print-sheet .installer-sheet__footer .mono {
+    font-family: "Noto Sans", "Nirmala UI", "Segoe UI", sans-serif;
+    font-size: 7.5pt;
+    letter-spacing: 0;
+  }
+
+  #print-sheet .installer-sheet__eyebrow {
+    font-size: 7.5pt;
+    letter-spacing: 0.14em;
+    color: #5a6b7b;
+  }
+
+  #print-sheet .installer-sheet__headline {
+    font-size: 16.5pt;
+    line-height: 1.38;
+    margin: 0 0 4mm;
+  }
+
+  #print-sheet .installer-sheet__headline--hi {
+    font-size: 15pt;
+    font-weight: 500;
+    line-height: 1.5;
+    color: #2c3d4d;
+  }
+
+  #print-sheet .installer-sheet {
+    display: block;
+    border: 0;
+    padding: 0;
+    border-radius: 0;
+  }
+
+  #print-sheet .installer-sheet__header {
+    margin: 0 0 4mm;
+  }
+
+  #print-sheet .callouts {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5mm;
+    margin: 9mm 0;
+  }
+
+  #print-sheet .callout {
+    border: 1px solid #c9d3dd;
+    border-radius: 2mm;
+    padding: 4mm 4.5mm;
+    break-inside: avoid;
+  }
+
+  /* The one colour accent on the sheet. */
+  #print-sheet .callout--primary {
+    border: 2px solid #d9a05b;
+  }
+
+  #print-sheet .sheet-facts {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3mm 5mm;
+    margin: 0 0 3mm;
+  }
+
+  #print-sheet .sheet-facts dt,
+  #print-sheet .sheet-facts__label {
+    font-size: 7pt;
+    letter-spacing: 0.09em;
+  }
+
+  #print-sheet .sheet-facts dd {
+    font-size: 8.5pt;
+  }
+
+  #print-sheet .sheet-raw .mono {
+    font-size: 6.8pt;
+  }
+
+  #print-sheet .callout__label {
+    font-size: 7.5pt;
+    letter-spacing: 0.1em;
+    color: #5a6b7b;
+  }
+
+  #print-sheet .callout__value {
+    font-size: 15.5pt;
+    font-weight: 700;
+    line-height: 1.3;
+    color: #0f1b26;
+  }
+
+  #print-sheet .installer-sheet__action {
+    border: 1px solid #c9d3dd;
+    border-radius: 2mm;
+    padding: 4.5mm 5mm;
+    margin-bottom: 7mm;
+    break-inside: avoid;
+  }
+
+  #print-sheet .installer-sheet__action-en {
+    font-size: 12pt;
+  }
+
+  #print-sheet .installer-sheet__action-hi {
+    font-size: 11pt;
+    color: #2c3d4d;
+  }
+
+  #print-sheet .installer-sheet__writein {
+    font-size: 12pt;
+    margin: 10mm 0 9mm;
+  }
+
+  #print-sheet .writein-line {
+    min-width: 45mm;
+    border-bottom: 0.4mm solid #0f1b26;
+  }
+
+  #print-sheet .installer-sheet__footer {
+    border-top: 1px solid #c9d3dd;
+    padding-top: 4mm;
+    font-size: 8.5pt;
+    line-height: 1.5;
+    color: #5a6b7b;
+    break-inside: avoid;
+  }
+
+  #print-sheet .installer-sheet__footer p {
+    margin: 0 0 1.5mm;
+  }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Reduced motion and narrow screens                                         */
+/* ------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (max-width: 30rem) {
+  .site-header__inner {
+    padding: 0.75rem 0.75rem 0.6rem;
+  }
+
+  .topbar {
+    gap: 0.45rem 0.75rem;
+  }
+
+  .topbar__meta {
+    margin-left: 0;
+    gap: 0.3rem 0.4rem;
+  }
+
+  .prov-details__body {
+    padding: 0.8rem 0.75rem 0.9rem;
+  }
+
+  .brand__mark {
+    width: 32px;
+    height: 32px;
+  }
+
+  .panel {
+    padding: var(--gap) 0.75rem;
+  }
+
+  .audit-grid,
+  .sheet-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .waterfall__step {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "label value"
+      "track track";
+  }
+
+  .waterfall__label {
+    grid-area: label;
+  }
+
+  .waterfall__value {
+    grid-area: value;
+  }
+
+  .waterfall__track {
+    grid-area: track;
+  }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Small print inside the Data info panel                                    */
+/* ------------------------------------------------------------------------- */
+
+.prov-details__label {
+  margin: 0 0 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.prov-details__body .fineprint {
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border);
+}

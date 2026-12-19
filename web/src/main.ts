@@ -25,6 +25,7 @@
  */
 
 import {
+  API_BASE_URL,
   CONTRACT_VERSION,
   SolarClerkError,
   health,
@@ -102,6 +103,8 @@ interface AppState {
   preset: PresetId | null;
   rows: ReadingRow[] | null;
   reviewedImportId: string | null;
+  /** What the rows in use are, for the line that reports the run: an upload or the recording. */
+  rowsLabel: string;
   evidence: EvidenceItem[];
   evidenceAvailable: boolean;
   busy: boolean;
@@ -114,10 +117,18 @@ const state: AppState = {
   preset: null,
   rows: null,
   reviewedImportId: null,
+  rowsLabel: "your own readings",
   evidence: [],
   evidenceAvailable: false,
   busy: false,
 };
+
+/**
+ * Which deployment this build talks to. The one refusal that names the AWS Free Plan
+ * is only true for the public Lambda; a backend on this machine can be told apart by
+ * its address, and says something else instead of borrowing that sentence.
+ */
+const CLOUD_DEPLOYMENT: "cloud" | "local" = API_BASE_URL.includes("execute-api.") ? "cloud" : "local";
 
 const offlineBanner = document.getElementById("offline-banner");
 const offlineDetail = document.getElementById("offline-detail");
@@ -567,7 +578,7 @@ async function run(request: RunRequest, note: string): Promise<void> {
           ? `preset ${request.source.preset_id}`
           : request.source.kind === "live"
             ? "today's forecast for your site"
-            : "your own readings";
+            : state.rowsLabel;
       inputView.setStatus(
         `Ran ${source}. Action: ${actionLabel(outcome.result.action.code)}, clock ${friendlyClock(outcome.result.as_of)}.`,
         "ok",
@@ -629,7 +640,7 @@ async function submitImport(dataB64: string, mime: "image/jpeg", byteSize: numbe
       inputView.setImport({ kind: "review", importId: status.import_id, rows: status.rows });
     } else if (status.status === "REFUSED") {
       const reason: RefusalReason = status.reason ?? "INVALID_SCHEMA";
-      inputView.setImport({ kind: "refused", reason });
+      inputView.setImport({ kind: "refused", reason, deployment: CLOUD_DEPLOYMENT });
     } else {
       inputView.setImport({
         kind: "error",
@@ -671,6 +682,7 @@ async function handleInput(event: InputEvent): Promise<void> {
       state.preset = null;
       state.rows = event.rows;
       state.reviewedImportId = null;
+      state.rowsLabel = event.label;
       await run(customRequest(event.rows, null), `Running ${event.label}.`);
       return;
     }
@@ -681,8 +693,20 @@ async function handleInput(event: InputEvent): Promise<void> {
       state.preset = null;
       state.rows = event.rows;
       state.reviewedImportId = event.importId;
+      state.rowsLabel = "the reviewed screenshot rows";
       inputView.noteSourceInUse("the reviewed screenshot rows");
       await run(customRequest(event.rows, event.importId), "Running the reviewed rows.");
+      return;
+    }
+    case "recorded-confirm": {
+      // The recording runs as an ordinary CSV run: no import id, so nothing about it
+      // depends on the import path that refused the upload.
+      state.preset = null;
+      state.rows = event.rows;
+      state.reviewedImportId = null;
+      state.rowsLabel = "the recorded extraction rows";
+      inputView.noteSourceInUse("the recorded extraction");
+      await run(customRequest(event.rows, null), "Running the recorded extraction rows as a CSV run.");
       return;
     }
     case "import-reset":
