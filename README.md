@@ -2,6 +2,21 @@
 
 A rooftop solar ledger for a home or hostel in India. One screen answers what an owner actually asks when the inverter chart drops: how much of this did the weather explain, is a wash worth paying for, and what should I set the backup battery to tonight?
 
+[Live demo](https://anjney-lawaniya.github.io/Solar_Clerk/) | [Submission writeup](SUBMISSION.md) | Built for Winter Hacks, WeMakeDevs with AWS Builder Center, 17 to 20 December 2026
+
+![Solar Clerk after a Delhi fog run: tonight's advice in English and Hindi, above the waterfall that explains the gap](docs/screenshots/tonight.png)
+
+Winter is the season this build is aimed at. Fog and low cloud over north India cut a
+rooftop array's output for days, and the owner cannot tell a bad week from a failing
+panel. The `delhi-fog` preset replays one such week, Delhi from 11 to 18 January 2024,
+against archived weather.
+
+**Fastest look:** open the live demo and press **Delhi fog**. No setup, no account. The
+page calls the deployed AWS API and shows the live result.
+
+**Local, no AWS:** `py -3.12 -m backend.api --selfcheck` (34 checks, no network), then
+`cd web`, `npm ci`, `npm run dev`. Full detail in the quickstart below.
+
 ## What it does
 
 One ledger, five decisions, kept in the same place:
@@ -141,7 +156,7 @@ published page at Path A calls it:
 
 ```text
 GET https://pixolm0ztg.execute-api.ap-southeast-2.amazonaws.com/v1/health
-{"v": 1, "ok": true, "build": "git-commit", "ai_enabled": false,
+{"v": 1, "ok": true, "build": "66a2e2713e4e", "ai_enabled": false,
  "workflow_enabled": true, "evidence_enabled": true}
 ```
 
@@ -155,9 +170,8 @@ What that means, switch by switch:
   execution per call. The state machine in `infra/import-state-machine.asl.json` runs
   the same gate.
 - `evidence_enabled` is true, so an opted-in run writes one receipt to DynamoDB.
-- `build` is the literal placeholder `git-commit`, because `SOLAR_BUILD` is not set at
-  deploy time. The running code therefore cannot be matched to a commit from the
-  outside. Set `SOLAR_BUILD` to the commit id when deploying.
+- `build` is the commit the running code was built from (`66a2e2713e4e` when this was
+  written), so the deployed function can be matched to a commit from the outside.
 
 The API is public and unauthenticated by design (see Security posture), so every one
 of those routes is reachable by anyone with the URL. The only thing bounding the
@@ -265,6 +279,8 @@ Development was assisted by Google Gemini and by Instinct. At runtime, AI is res
 | `infra/` | `import-state-machine.asl.json`, three states |
 | `scripts/` | `bootstrap_aws.py`, `deploy.py`, `smoke.ps1`, `fixtures.py` |
 | `tests/` | the 112 tests |
+| `docs/screenshots/` | the page screenshots; `tonight.png` is used above |
+| `SUBMISSION.md` | the hackathon writeup: problem, build, where AWS fits, what is real |
 | `ROADMAP.md` | the build spec and the frozen contracts |
 
 ## Publishing the replay on GitHub Pages

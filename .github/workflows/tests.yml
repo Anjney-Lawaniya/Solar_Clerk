@@ -1,0 +1,39 @@
+name: Tests
+
+# The 112 tests and the 34-check self check, on the two Python versions the README
+# claims, with no network and no AWS credentials. Everything here runs on the
+# standard library alone, so there is nothing to install.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Physics
+        run: python tests/test_physics.py
+      - name: Planner and attribution
+        run: python tests/test_planner.py
+      - name: Gate and API
+        run: python tests/test_gate_api.py
+      - name: Strands image path
+        run: python tests/test_strands_image.py
+      - name: Contract gaps
+        run: python tests/test_contract_gaps.py
+      - name: API self check
+        run: python -m backend.api --selfcheck
