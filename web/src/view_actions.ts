@@ -22,8 +22,10 @@ import type {
   HistoryDay,
   RunResult,
   ShiftBlock,
+  TelemetrySource,
   WashBlock,
   WarningCode,
+  WeatherSource,
 } from "./contracts";
 
 export type StatusTone = "idle" | "ok" | "warn" | "error";
@@ -145,12 +147,6 @@ function sheetFileName(result: RunResult | null): string {
   const short = result.run_id.replace(/^run[_-]/i, "").slice(0, 8).toLowerCase();
   const suffix = short === "" ? "unidentified" : short;
   return `Solar-Clerk_installer-sheet_${isoDay(result.as_of)}_run-${suffix}`;
-}
-
-/** One readable line for the healthy-reference figure, never a bare decimal. */
-function healthyText(day: HistoryDay | null): string {
-  if (day === null || day.healthy_tail === null) return "No 14-day reference";
-  return `${day.healthy_tail.toFixed(2)} of ${day.reference_n} reference days`;
 }
 
 // --------------------------------------------------------------------------- //
@@ -461,15 +457,35 @@ function latestEligible(days: HistoryDay[]): HistoryDay | null {
   return days[days.length - 1] ?? null;
 }
 
-/** The engine's own record of the run, kept verbatim for an installer or a judge. */
-function wireLine(result: RunResult | null): string {
-  if (result === null) return "No run loaded.";
-  const latest = latestEligible(result.history_days);
-  const tail =
-    latest === null || latest.healthy_tail === null
-      ? "healthy_tail=null (no matching 14-day reference)"
-      : `healthy_tail=${latest.healthy_tail.toFixed(2)} (n=${latest.reference_n})`;
-  return `run=${result.run_id} model=${result.model_rev} action=${result.action.code} severity=${result.action.severity} ${tail} as_of=${result.as_of} warnings=${result.warnings.length === 0 ? "none" : result.warnings.join(",")}`;
+/**
+ * The one row of machine facts the page still prints: the run, the model that wrote
+ * it, and the clock it ran on. It lives inside the collapsed audit panel only.
+ */
+function auditLine(result: RunResult | null): string {
+  if (result === null) return "not loaded";
+  return `${result.run_id} · ${result.model_rev} · ${dayClock(result.as_of)}`;
+}
+
+/** How a wire source value reads to a person holding the printed sheet. */
+const WEATHER_WORD: Record<WeatherSource, string> = {
+  live: "live from the provider",
+  archive: "from the archive",
+  replay: "replay",
+};
+
+const TELEMETRY_WORD: Record<TelemetrySource, string> = {
+  observed: "from your meter",
+  simulated: "simulated",
+  none: "none recorded",
+};
+
+/**
+ * The sheet's first footer line, in plain words: what the numbers are, the run that
+ * produced them and when it ran. No field names, no separators a reader has to parse.
+ */
+function provenanceLine(result: RunResult | null): string {
+  if (result === null) return "Run details appear here.";
+  return `Weather ${WEATHER_WORD[result.source.weather]}, readings ${TELEMETRY_WORD[result.source.telemetry]}. Run ${result.run_id}, ${dayClock(result.as_of)}.`;
 }
 
 // --------------------------------------------------------------------------- //
@@ -481,13 +497,7 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
   const headlineSeverity = byId<HTMLSpanElement>("headline-severity");
   const headlineEn = byId<HTMLParagraphElement>("headline-brief-en");
   const headlineHi = byId<HTMLParagraphElement>("headline-brief-hi");
-  const metaRun = byId<HTMLElement>("meta-run");
-  const metaClock = byId<HTMLElement>("meta-clock");
-  const metaModel = byId<HTMLElement>("meta-model");
-  const metaAction = byId<HTMLElement>("meta-action");
-  const metaSeverity = byId<HTMLElement>("meta-severity");
-  const metaHealthy = byId<HTMLElement>("meta-healthy");
-  const headlineRaw = byId<HTMLParagraphElement>("headline-raw");
+  const auditMeta = byId<HTMLElement>("audit-meta");
   const warningList = byId<HTMLDivElement>("warning-list");
 
   const backupEmpty = byId<HTMLParagraphElement>("backup-empty");
@@ -528,7 +538,6 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
 
   const installerSheet = byId<HTMLElement>("installer-sheet");
   const printRoot = byId<HTMLDivElement>("print-sheet");
-  const sheetMeta = byId<HTMLParagraphElement>("sheet-meta");
   const sheetHeadlineEn = byId<HTMLParagraphElement>("sheet-headline-en");
   const sheetHeadlineHi = byId<HTMLParagraphElement>("sheet-headline-hi");
   const sheetCost = byId<HTMLParagraphElement>("sheet-cost");
@@ -536,15 +545,7 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
   const sheetWindow = byId<HTMLParagraphElement>("sheet-window");
   const sheetGap = byId<HTMLParagraphElement>("sheet-gap");
   const sheetAction = byId<HTMLParagraphElement>("sheet-action");
-  const sheetCodes = byId<HTMLParagraphElement>("sheet-codes");
   const sheetProvenance = byId<HTMLParagraphElement>("sheet-provenance");
-  const sheetRun = byId<HTMLElement>("sheet-run");
-  const sheetModel = byId<HTMLElement>("sheet-model");
-  const sheetActionCode = byId<HTMLElement>("sheet-action-code");
-  const sheetSeverity = byId<HTMLElement>("sheet-severity");
-  const sheetHealthy = byId<HTMLElement>("sheet-healthy");
-  const sheetClock = byId<HTMLElement>("sheet-clock");
-  const sheetWarnings = byId<HTMLDivElement>("sheet-warnings");
 
   /** The result on screen, so the print action can name the file it produces. */
   let currentResult: RunResult | null = null;
@@ -610,13 +611,7 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
       text(headlineSeverity, "Not evaluated");
       text(headlineEn, "Run a preset to see tonight's action.");
       text(headlineHi, "आज रात का सुझाव देखने के लिए कोई प्रीसेट चलाएँ।");
-      text(metaRun, "not loaded");
-      text(metaClock, "not loaded");
-      text(metaModel, "not loaded");
-      text(metaAction, "not loaded");
-      text(metaSeverity, "not evaluated");
-      text(metaHealthy, "not loaded");
-      text(headlineRaw, "No run loaded.");
+      text(auditMeta, auditLine(null));
       warningList.replaceChildren();
       return;
     }
@@ -626,13 +621,7 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
     text(headlineSeverity, result.action.severity);
     text(headlineEn, result.brief.en);
     text(headlineHi, result.brief.hi);
-    text(metaRun, result.run_id);
-    text(metaClock, dayClock(result.as_of));
-    text(metaModel, result.model_rev);
-    text(metaAction, `${label} (${result.action.code})`);
-    text(metaSeverity, result.action.severity);
-    text(metaHealthy, healthyText(latestEligible(result.history_days)));
-    text(headlineRaw, wireLine(result));
+    text(auditMeta, auditLine(result));
     warningChips(warningList, result.warnings);
   };
 
@@ -695,7 +684,6 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
 
   const renderSheet = (result: RunResult | null): void => {
     if (result === null) {
-      text(sheetMeta, "Site and run details appear here.");
       text(sheetHeadlineEn, "Run a preset to fill this sheet.");
       text(sheetHeadlineHi, "यह पर्ची भरने के लिए कोई प्रीसेट चलाएँ।");
       text(sheetCost, "n/a");
@@ -703,24 +691,12 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
       text(sheetWindow, "n/a");
       text(sheetGap, "n/a");
       text(sheetAction, "n/a");
-      text(sheetRun, "n/a");
-      text(sheetModel, "n/a");
-      text(sheetActionCode, "n/a");
-      text(sheetSeverity, "n/a");
-      text(sheetHealthy, "n/a");
-      text(sheetClock, "n/a");
-      text(sheetCodes, "run=n/a model=n/a action=n/a");
-      text(sheetProvenance, "Provenance: not loaded.");
-      sheetWarnings.replaceChildren();
+      text(sheetProvenance, provenanceLine(null));
       printRoot.replaceChildren();
       return;
     }
     const sentences = backupSentences(result.backup);
     const latest = latestEligible(result.history_days);
-    text(
-      sheetMeta,
-      `Clock ${dayClock(result.as_of)} · weather ${result.source.weather} · readings ${result.source.telemetry} · ${result.run_id}`,
-    );
     text(sheetHeadlineEn, result.brief.en);
     text(sheetHeadlineHi, result.brief.hi);
     text(sheetCost, sentences["cost"] ?? "Not estimated");
@@ -738,22 +714,7 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
         : `${kwh(latest.residual_kwh)} (${shortDay(latest.date)})`,
     );
     text(sheetAction, ACTION_LABEL[result.action.code]);
-    text(sheetRun, result.run_id);
-    text(sheetModel, result.model_rev);
-    text(sheetActionCode, `${ACTION_LABEL[result.action.code]} (${result.action.code})`);
-    text(sheetSeverity, result.action.severity);
-    text(sheetHealthy, healthyText(latest));
-    text(sheetClock, dayClock(result.as_of));
-    warningChips(sheetWarnings, result.warnings);
-    text(sheetCodes, wireLine(result));
-    text(
-      sheetProvenance,
-      `Provenance: weather ${result.source.weather}, readings ${result.source.telemetry}. ${
-        result.warnings.length === 0
-          ? "No warnings."
-          : `${result.warnings.length} warning${result.warnings.length === 1 ? "" : "s"}, listed above and coded in the wire record.`
-      }`,
-    );
+    text(sheetProvenance, provenanceLine(result));
 
     // The print root is a clone of the rendered sheet, with ids stripped so the page
     // never carries two elements with the same id.

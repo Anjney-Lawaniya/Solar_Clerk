@@ -1216,33 +1216,23 @@ main {
   background: var(--surface);
 }
 
-/* The audit record: labelled facts a person reads, then one wire line. */
-.audit-grid {
-  display: grid;
-  gap: 0.65rem 1.25rem;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+/* The audit line: the run, the model and the clock on one row, nothing else. */
+.audit__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.6rem;
   margin: 0;
-  padding: 0.75rem 0 0;
+  padding: 0.7rem 0 0;
   border-top: 1px solid var(--edge-rule);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
 }
 
-.audit-grid__item {
-  display: grid;
-  gap: 0.1rem;
-}
-
-.audit-grid dt {
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.audit-grid dd {
-  margin: 0;
+.audit__value {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .audit__block {
@@ -1257,19 +1247,6 @@ main {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
-}
-
-.rawline {
-  margin: 0;
-  padding: 0.45rem 0.55rem;
-  border: 1px solid var(--edge-box);
-  border-radius: 4px;
-  background: var(--neutral-soft);
-  font-size: 0.72rem;
-  line-height: 1.5;
-  color: var(--ink-soft);
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .warning-list {
@@ -1676,12 +1653,6 @@ main {
   font-size: 1.15rem;
 }
 
-.installer-sheet__meta {
-  margin: 0.25rem 0 0;
-  font-size: 0.8rem;
-  color: #5a6b7b;
-}
-
 .installer-sheet__headline {
   margin: 0;
   font-size: 1.02rem;
@@ -1779,53 +1750,17 @@ main {
   color: #5a6b7b;
 }
 
-.sheet-facts {
-  display: grid;
-  gap: 0.45rem 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
-  margin: 0;
-}
-
-.sheet-facts__item {
-  display: grid;
-  gap: 0.05rem;
-}
-
-.sheet-facts dt,
-.sheet-facts__label {
-  margin: 0;
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: #5a6b7b;
-}
-
-.sheet-facts dd {
+.installer-sheet__provenance {
   margin: 0;
   font-size: 0.78rem;
-  color: #0f1b26;
-}
-
-.sheet-warnings {
-  display: grid;
-  gap: 0.3rem;
-}
-
-.sheet-raw {
-  display: grid;
-  gap: 0.15rem;
-}
-
-.sheet-raw .mono {
-  font-size: 0.66rem;
   color: #3c4c5c;
-  overflow-wrap: anywhere;
 }
 
-.installer-sheet__footer .mono {
-  font-size: 0.7rem;
-  color: #3c4c5c;
+.installer-sheet__advisory {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: #5a6b7b;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -1916,8 +1851,7 @@ main {
     box-shadow: none !important;
   }
 
-  #print-sheet .mono,
-  #print-sheet .installer-sheet__footer .mono {
+  #print-sheet .mono {
     font-family: "Noto Sans", "Nirmala UI", "Segoe UI", sans-serif;
     font-size: 7.5pt;
     letter-spacing: 0;
@@ -1972,26 +1906,6 @@ main {
     border: 2px solid #d9a05b;
   }
 
-  #print-sheet .sheet-facts {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 3mm 5mm;
-    margin: 0 0 3mm;
-  }
-
-  #print-sheet .sheet-facts dt,
-  #print-sheet .sheet-facts__label {
-    font-size: 7pt;
-    letter-spacing: 0.09em;
-  }
-
-  #print-sheet .sheet-facts dd {
-    font-size: 8.5pt;
-  }
-
-  #print-sheet .sheet-raw .mono {
-    font-size: 6.8pt;
-  }
-
   #print-sheet .callout__label {
     font-size: 7.5pt;
     letter-spacing: 0.1em;
@@ -2044,6 +1958,16 @@ main {
   #print-sheet .installer-sheet__footer p {
     margin: 0 0 1.5mm;
   }
+
+  #print-sheet .installer-sheet__provenance {
+    font-size: 8.5pt;
+    color: #3c4c5c;
+  }
+
+  #print-sheet .installer-sheet__advisory {
+    font-size: 7.8pt;
+    color: #5a6b7b;
+  }
 }
 
 /* ------------------------------------------------------------------------- */
@@ -2082,11 +2006,6 @@ main {
 
   .panel {
     padding: var(--gap) 0.75rem;
-  }
-
-  .audit-grid,
-  .sheet-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .waterfall__step {

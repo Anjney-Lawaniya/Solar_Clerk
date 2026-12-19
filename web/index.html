@@ -364,7 +364,8 @@
               आज रात का सुझाव देखने के लिए कोई डेमो चलाएँ।
             </p>
 
-            <!-- The audit record: human labels first, one wire line last. -->
+            <!-- The audit trail: closed by default, and the only home for machine
+                 detail. One row of facts, then the warnings in plain words. -->
             <details class="audit">
               <summary class="audit__toggle">Technical and audit details (for installers and judges)</summary>
               <div class="audit__body">
@@ -372,44 +373,18 @@
                   <span class="headline__code" id="headline-code">No run loaded</span>
                   <span class="badge badge--idle" id="headline-severity">Not evaluated</span>
                 </p>
-                <dl class="audit-grid" id="headline-meta">
-                  <div class="audit-grid__item">
-                    <dt>Run</dt>
-                    <dd class="mono" id="meta-run">not loaded</dd>
-                  </div>
-                  <div class="audit-grid__item">
-                    <dt>Model</dt>
-                    <dd id="meta-model">not loaded</dd>
-                  </div>
-                  <div class="audit-grid__item">
-                    <dt>Action</dt>
-                    <dd id="meta-action">not loaded</dd>
-                  </div>
-                  <div class="audit-grid__item">
-                    <dt>Severity</dt>
-                    <dd id="meta-severity">not evaluated</dd>
-                  </div>
-                  <div class="audit-grid__item">
-                    <dt>Healthy days</dt>
-                    <dd id="meta-healthy">not loaded</dd>
-                  </div>
-                  <div class="audit-grid__item">
-                    <dt>Clock</dt>
-                    <dd id="meta-clock">not loaded</dd>
-                  </div>
-                </dl>
+                <p class="audit__line">
+                  <span class="audit__label">Run, model, clock</span>
+                  <span class="audit__value" id="audit-meta">not loaded</span>
+                </p>
                 <div class="audit__block">
                   <p class="audit__label">Warnings</p>
                   <div class="warning-list" id="warning-list" aria-label="Warnings attached to this run"></div>
                 </div>
-                <div class="audit__block">
-                  <p class="audit__label">Wire record</p>
-                  <p class="mono rawline" id="headline-raw">No run loaded.</p>
-                </div>
                 <p class="fineprint">
                   Clear-sky, transposition and cell-temperature models follow the published
                   NOAA, Haurwitz, Erbs and Sandia SAPM equations. The action above is the
-                  engine's wire value, printed unchanged.
+                  engine's own value, shown as the engine returned it.
                 </p>
               </div>
             </details>
@@ -640,7 +615,7 @@
             <header class="installer-sheet__header">
               <p class="installer-sheet__eyebrow">Solar Clerk &middot; installer escalation sheet</p>
               <h3 id="sheet-heading">What to check, and what to charge tonight</h3>
-              <p class="installer-sheet__meta" id="sheet-meta">Site and run details appear here.</p>
+              <!-- No machine line here: the footer carries the run in plain words. -->
             </header>
 
             <p class="installer-sheet__headline" lang="en-IN" id="sheet-headline-en">
@@ -678,43 +653,10 @@
               Installer name: <span class="writein-line"></span> Phone: <span class="writein-line"></span>
             </p>
 
+            <!-- Two lines, both in plain words: what the numbers are, and the caution. -->
             <footer class="installer-sheet__footer">
-              <dl class="sheet-facts">
-                <div class="sheet-facts__item">
-                  <dt>Run</dt>
-                  <dd class="mono" id="sheet-run">n/a</dd>
-                </div>
-                <div class="sheet-facts__item">
-                  <dt>Model</dt>
-                  <dd id="sheet-model">n/a</dd>
-                </div>
-                <div class="sheet-facts__item">
-                  <dt>Action</dt>
-                  <dd id="sheet-action-code">n/a</dd>
-                </div>
-                <div class="sheet-facts__item">
-                  <dt>Severity</dt>
-                  <dd id="sheet-severity">n/a</dd>
-                </div>
-                <div class="sheet-facts__item">
-                  <dt>Healthy days</dt>
-                  <dd id="sheet-healthy">n/a</dd>
-                </div>
-                <div class="sheet-facts__item">
-                  <dt>Clock</dt>
-                  <dd id="sheet-clock">n/a</dd>
-                </div>
-              </dl>
-              <div class="sheet-warnings">
-                <p class="sheet-facts__label">Warnings</p>
-                <div class="warning-list" id="sheet-warnings"></div>
-              </div>
-              <p id="sheet-provenance">Provenance: not loaded.</p>
-              <p class="sheet-raw">
-                <span class="sheet-facts__label">Wire record</span>
-                <span class="mono" id="sheet-codes">run=n/a model=n/a action=n/a</span>
-              </p>
-              <p>
+              <p class="installer-sheet__provenance" id="sheet-provenance">Run details appear here.</p>
+              <p class="installer-sheet__advisory">
                 Advisory only. Solar Clerk sends no control signal and makes no fault
                 diagnosis. Check the array, the inverter and the battery settings with a
                 qualified installer before acting.
