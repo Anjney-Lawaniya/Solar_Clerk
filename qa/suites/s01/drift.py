@@ -140,41 +140,46 @@ def run(ctx, rec):
             headers(SESSION_A)).get("json") or {}
         accepted_row = diff(ts.fields("ImportAccepted"), list(accepted), "ImportAccepted")
         status_row = diff(ts.fields("ImportStatus"), list(status_body), "ImportStatus")
-        declared = ts.union("ImportStatusValue")
-        produced = sorted({str(accepted.get("status")), str(status_body.get("status"))})
-        status_row["declared_status_values"] = declared
+        declared_type = ts.field_type("ImportAccepted", "status")
+        covered = ts.values_of(declared_type)
+        produced = sorted({str(value) for value in
+                           (accepted.get("status"), status_body.get("status"))
+                           if value is not None})
+        status_row["declared_status_values"] = ts.union("ImportStatusValue")
         status_row["produced_status_values"] = produced
+        status_row["ImportAccepted.status declared as"] = declared_type
         return {"actual": {"accepted": accepted, "status_body": status_body,
                            "diffs": [accepted_row, status_row]},
                 "checks": [
                     check("ImportAccepted keys match", accepted_row["same_set"],
                           accepted_row),
                     check("ImportStatus keys match", status_row["same_set"], status_row),
+                    check("ImportAccepted.status is declared as a union that covers "
+                          "every value the 202 body carries",
+                          bool(covered) and all(value in covered for value in produced),
+                          {"declared_as": declared_type, "covered": covered,
+                           "produced": produced}),
                     check("every status the backend produced is declared in the browser "
-                          "union", all(value in declared for value in produced),
-                          {"produced": produced, "declared": declared}),
-                ],
-                "flaws": [
-                    {"label": "ImportAccepted.status is typed as the literal PENDING, but "
-                              "POST /v1/imports returns REFUSED when the gate refuses, so "
-                              "the declared type is narrower than the real answer",
-                     "found": "REFUSED" in produced},
+                          "union", all(value in ts.union("ImportStatusValue")
+                                       for value in produced),
+                          {"produced": produced,
+                           "declared": ts.union("ImportStatusValue")}),
                 ]}
 
-    rec.probe("drift/import_shapes", claim="The import bodies match their interfaces, and the 202 "
-              "status the backend really returns is covered by the browser's "
-              "declared type.", request={
+    rec.probe("drift/import_shapes", claim="The import bodies match their interfaces, "
+              "and the 202 status the backend really returns is covered by the "
+              "browser's declared type.", request={
                   "method": "POST", "path": "/v1/imports",
                   "headers": headers(SESSION_A, "<key: drift/import-shapes>"),
                   "body": import_body(),
                   "compare": "ImportAccepted, ImportStatus, ImportStatusValue"},
               expected={"keys match": True, "declared union covers produced values": True},
               pass_condition=["both interfaces match the wire",
+                              "ImportAccepted.status is a union, not a single literal",
                               "every produced status is declared in the browser"],
               severity="high", run=import_shapes,
-              note="contracts.ts types ImportAccepted.status as PENDING only, while the "
-                   "server returns REFUSED on the same 202 body. The runtime is fine; "
-                   "the declaration is wrong, and a strict client would reject it.")
+              note="The 202 body carries REFUSED whenever the gate refuses at once, so "
+                   "the declaration has to admit it. Runtime behaviour is unchanged.")
 
     def evidence_item_shape():
         body = client.request("GET", "/v1/evidence",

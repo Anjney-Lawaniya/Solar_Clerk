@@ -881,21 +881,24 @@ main {
 }
 
 /* Primary: solid amber with white text. */
+/* The primary button carries white text, so its fill has to clear 4.5:1 against
+   white: #b45309 is 5.0:1, #92400e on hover is 7.1:1 and #78350f on press is 9.1:1.
+   --accent stays the amber for borders and marks, where no text sits on it. */
 .button--primary {
   color: #ffffff;
-  background: var(--accent);
-  border-color: var(--accent);
+  background: #b45309;
+  border-color: #b45309;
 }
 
 .button--primary:hover:not(:disabled) {
   color: #ffffff;
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
+  background: #92400e;
+  border-color: #92400e;
 }
 
 .button--primary:active:not(:disabled) {
-  background: var(--accent-press);
-  border-color: var(--accent-press);
+  background: #78350f;
+  border-color: #78350f;
 }
 
 /* Secondary: white with a crisp blue edge and a tinted hover. */

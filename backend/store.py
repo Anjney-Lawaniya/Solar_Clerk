@@ -287,11 +287,17 @@ class _FileBackend:
         self._ensure_root()
 
     def _ensure_root(self) -> None:
-        self.root.mkdir(parents=True, exist_ok=True)
-        ignore = self.root / ".gitignore"
-        if not ignore.exists():
-            # Local state never becomes a commit, even before .local_data/ is listed.
-            ignore.write_text("*\n", encoding="utf-8")
+        try:
+            self.root.mkdir(parents=True, exist_ok=True)
+            ignore = self.root / ".gitignore"
+            if not ignore.exists():
+                # Local state never becomes a commit, even before .local_data/ is listed.
+                ignore.write_text("*\n", encoding="utf-8")
+        except OSError:
+            # A path a file already occupies, a read-only parent, a full disk: the
+            # caller gets the store's own UNAVAILABLE, so the 503 names the store
+            # instead of the catch-all "The request could not be completed."
+            raise StoreError("UNAVAILABLE", "Local store is unopenable.") from None
 
     @contextmanager
     def _locked(self, timeout_s: float = 5.0):
@@ -327,7 +333,10 @@ class _FileBackend:
         return doc
 
     def _write_doc(self, doc: dict) -> None:
-        self.root.mkdir(parents=True, exist_ok=True)
+        try:
+            self.root.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            raise StoreError("UNAVAILABLE", "Local store is unopenable.") from None
         temp = self.path.with_suffix(".tmp")
         with temp.open("w", encoding="utf-8") as handle:
             json.dump(doc, handle, ensure_ascii=False)

@@ -57,6 +57,14 @@ class GateRefused(Exception):
         super().__init__(message)
 
 
+class BudgetExhausted(GateRefused):
+    """The AI budget refused the spend; the stored refusal reason is LIMIT.
+
+    A separate type so the API can answer 429 instead of the 202 that carries every
+    other refusal, without inventing a second way to read a job's outcome.
+    """
+
+
 class ImportFailed(Exception):
     """A handled operational failure; the stored status says AI_UNAVAILABLE/TIMEOUT."""
 
@@ -112,13 +120,13 @@ def _out_of_time(context) -> bool:
         return False
 
 
-def _refuse(store: Store, import_id: str, reason: str) -> None:
+def _refuse(store: Store, import_id: str, reason: str, error=None) -> None:
     """Persist the refusal once, then raise the static controlled error."""
     try:
         store.finish_import(import_id, "REFUSED", reason=reason)
     except StoreError:
         pass  # the API still reads REFUSED/TIMEOUT from the deadline
-    raise GateRefused()
+    raise (error or GateRefused)()
 
 
 def run_job(event, *, store=None, extract=None, backend=None, today=None,
@@ -153,8 +161,11 @@ def run_job(event, *, store=None, extract=None, backend=None, today=None,
         if backend == "nova":
             try:
                 store.reserve_ai_quota()
-            except StoreError:
-                # Fail closed before any model call: no reservation, no inference.
+            except StoreError as error:
+                # Fail closed before any model call: no reservation, no inference. A
+                # spent budget is its own reason, not a provider outage.
+                if error.code == "LIMIT":
+                    _refuse(store, import_id, "LIMIT", BudgetExhausted)
                 _refuse(store, import_id, "AI_UNAVAILABLE")
 
         if _out_of_time(context):

@@ -57,9 +57,41 @@ Four verdicts:
 A suite "clears" when it has no FAIL. FLAWED entries are findings to read, not
 noise to fix before moving on.
 
+## How suites are found
+
+A suite is a folder `qa/suites/sNN_<name>/` (or `sNN/`) with a `run(ctx, rec)`
+function and a module-level descriptor:
+
+```python
+SUITE = {"id": "s05_frontend_breakage", "title": "Frontend breakage",
+         "covers": "one wire field mutated at a time in a real browser"}
+```
+
+The ordinal always comes from the folder name, so a descriptor cannot move a suite
+to another number. Drop a folder in and it runs; nothing needs registering. A folder
+whose module fails to import is listed as NOT_BUILT with the import error in the
+summary, so a broken suite costs its own line and never the run.
+
+`ctx` carries: `repo`, `run_dir`, `out_dir`, `store_dir`, `client` (an HTTP client
+for the running backend, alias `http`), `base_url`, `port`, `backend`, `python`,
+`run_id`, `log_dir`, `key(name)` for a deterministic UUID, and `variant()` for a
+second backend with `AI_ENABLED=1`, `AI_DAILY_LIMIT=0` and `EVIDENCE_ENABLED=0`.
+
+## No probe for show
+
+Every probe must be able to fail, and each suite proves it with at least one meta
+probe that breaks the thing under test and shows the assertion catching it. Suite 1
+mutates the parsed contract and a deliberately wrong expectation; Suite 2 runs its
+reference case against a +1 kWh mutant, drops an action code from the coverage set,
+and replays the pre-fix evening answer. A probe that cannot be shown to fail is a
+flawed probe.
+
+PASS means observed. If a probe could not observe the thing, it is SKIPPED with the
+reason, never green by inference.
+
 ## Suite 1, the API surface
 
-130 probes, seven parts, about eight seconds:
+174 probes, nine parts, about twelve seconds:
 
 | Part | File | Covers |
 |---|---|---|
@@ -69,7 +101,9 @@ noise to fix before moving on.
 | imports | `suites/s01/imports.py` | the state machine: a claimed job reading PENDING on the wire and keeping PROCESSING in the store, the 60 second deadline, the 15 minute TTL, REVIEW_REQUIRED round trip, a reviewed run end to end, row mismatch, another session, import id abuse, and the staged image being deleted |
 | drift | `suites/s01/drift.py` | `web/src/contracts.ts` parsed and compared with what the backend really emits: five code lists, eight enums, ten object shapes, the import bodies, the evidence item, the error envelope |
 | evidence | `suites/s01/evidence.py` | append once, the seven allowlisted fields, session isolation, a key and a session being required, the twenty receipt cap |
-| variant | `suites/s01/variant.py` | one extra backend with `AI_ENABLED=1`, `AI_DAILY_LIMIT=0` and `EVIDENCE_ENABLED=0`: flags, budget refusal before any model call, evidence off on the route and in a run |
+| variant | `suites/s01/variant.py` | one extra backend with `AI_ENABLED=1`, `AI_DAILY_LIMIT=0` and `EVIDENCE_ENABLED=0`: flags, the 429 LIMIT answer for a spent budget, evidence off on the route and in a run |
+| bounds | `suites/s01/bounds.py` | every numeric bound in contract.py on both sides: 40 cases across site, battery, load, soil, tariff, import ratings and the two string bounds |
+| meta | `suites/s01/meta.py` | 401, 405, 422 and 500 asserted never produced across a nine request matrix, plus two probes that prove the drift comparison and the expectation machinery can fail |
 
 ### What Suite 1 deliberately does not do
 
@@ -84,6 +118,17 @@ noise to fix before moving on.
 - No browser. CORS is checked at the header level, not by a real page. That is
   suite 5.
 - No performance or mutation bounds. Suites 9 and 15.
+
+## Suite 2, the planner and the physics
+
+54 probes, four parts, about four seconds:
+
+| Part | File | Covers |
+|---|---|---|
+| simulate | `suites/s02/simulate.py` | hand computed reference cases for the battery accounting (at the floor, above it, charge cap, headroom cap, outage hour, grid-first hour), the conservation identity over 72 seeded hours, the state identity, monotonicity in the starting SOC, physical bounds, five adversarial inputs, refused batteries, and a +1 kWh mutant |
+| tonight | `suites/s02/tonight.py` | the 18:00 to 06:00 window at ten clocks including month end, year end and a leap day; pre-charge with no window, one hour, four hours, all 101 targets, grid charging disabled; the lowest feasible target; the evening regression at 20:00; an unreachable block; tariff arithmetic; the nominal and low-sun pair |
+| action | `suites/s02/action.py` | one probe per documented action code (all eight), the roadmap priority order, enum containment, the coverage meta probe, clock independence over three real HTTP runs, and the 72 hour forecast shape |
+| daylight | `suites/s02/daylight.py` | the best shift window, its refusals and bounds; the wash reference, all four advice values, both thresholds on both sides, the three refusals, cost monotonicity, the valued recovery bound, the wash time at five clocks, energy unit relations, and a hand computed valued recovery |
 
 ## Two runs, two fingerprints
 

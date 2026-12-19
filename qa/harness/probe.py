@@ -30,7 +30,12 @@ def slug(probe_id: str) -> str:
 
 
 def dump(path: Path, payload) -> None:
-    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+    """Write the record, stringifying anything JSON cannot carry.
+
+    A declaration that cannot be serialised must still reach disk: losing it would
+    hide the probe, which is the opposite of what this harness is for.
+    """
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False, default=str) + "\n",
                     encoding="utf-8")
 
 

@@ -279,14 +279,11 @@ def run(ctx, rec):
              b"\x89PNG\r\n\x1a\n" + b"\x00" * (1024 * 1024)).decode("ascii")),
          headers=headers(SESSION_A, ctx.key("imports_too_large")), status=413,
          code="TOO_LARGE", field="data_b64", severity="high")
-    case("api/imports_huge_string", "A base64 string over the 4 MiB string bound is "
-         "refused before decoding.",
+    case("api/imports_huge_string", "A body over the 2 MiB cap is refused at the door "
+         "with the v1 envelope, before it is decoded or parsed.",
          path="/v1/imports", body=import_body(data_b64="A" * (4 * 1024 * 1024 + 16)),
-         headers=headers(SESSION_A, ctx.key("imports_huge_string")), status=400,
-         code="BAD_REQUEST", field="data_b64", severity="low",
-         flaw_note="the same oversize upload is a 413 when the decoded bytes are big "
-                   "but a 400 when the encoded string is long, so a client cannot "
-                   "tell which bound it hit")
+         headers=headers(SESSION_A, ctx.key("imports_huge_string")), status=413,
+         code="TOO_LARGE", field="body", severity="high")
 
     # -- reviewed import ----------------------------------------------------- #
 

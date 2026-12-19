@@ -133,6 +133,13 @@ const TELEMETRY_BADGE: Record<TelemetrySource, { label: string; word: string; to
   none: { label: "No readings", word: "none", tone: "badge--idle" },
 };
 
+/**
+ * A source the contract does not list, or a missing source block, is named Unknown
+ * rather than thrown over: the badge is the only place the page says where a run came
+ * from, and a run with an unreadable source is still a run a reader can look at.
+ */
+const UNKNOWN_SOURCE = { label: "Unknown", word: "unknown", tone: "badge--idle" } as const;
+
 const IST = "Asia/Kolkata";
 
 function byId<T extends Element>(id: string): T {
@@ -146,12 +153,32 @@ function text(node: Element, value: string): void {
 }
 
 function kwh(value: number): string {
+  if (!Number.isFinite(value)) return "n/a";
   const abs = Math.abs(value);
   const digits = abs >= 10 ? 1 : abs >= 1 ? 2 : 3;
   return `${value.toFixed(digits)} kWh`;
 }
 
+/**
+ * The calendar day of a wire timestamp.
+ *
+ * `Date` rolls an impossible date forward (29 February 2023 becomes 1 March), which
+ * would silently move the run by a day, so the wire's own date is checked against a
+ * real calendar first. A day that cannot exist is printed as the wire wrote it and
+ * flagged, never as the next day.
+ */
 function day(value: string): string {
+  if (typeof value !== "string" || value === "") return "n/a";
+  const wireDay = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (wireDay !== null) {
+    const year = Number(wireDay[1]);
+    const month = Number(wireDay[2]);
+    const date = Number(wireDay[3]);
+    const probe = new Date(Date.UTC(year, month - 1, date));
+    const real = probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1
+      && probe.getUTCDate() === date;
+    if (!real) return `${wireDay[0]} (not a real date)`;
+  }
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
   return new Intl.DateTimeFormat("en-IN", {
@@ -163,6 +190,7 @@ function day(value: string): string {
 }
 
 function clock(value: string): string {
+  if (typeof value !== "string" || value === "") return "n/a";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
   return `${new Intl.DateTimeFormat("en-IN", {
@@ -426,6 +454,7 @@ const REFUSAL_TEXT: Record<PlainRefusal, string> = {
   COUNTER_RESET: "A cumulative reading goes backwards, which a meter cannot do.",
   PHYSICAL_BOUND: "A reading is outside what this array could physically produce in a day.",
   MANUAL_CHECK: "A value could not be read with confidence, so a person has to check it.",
+  LIMIT: "The daily limit for reading screenshots has been reached on this deployment.",
   TIMEOUT: "Extraction took too long and was stopped.",
 };
 
@@ -437,6 +466,9 @@ const REFUSAL_HELP: Record<PlainRefusal, string> = {
   COUNTER_RESET: "Use the daily generation column instead of the lifetime counter.",
   PHYSICAL_BOUND: "Check the reading against the inverter display for that day.",
   MANUAL_CHECK: "Type the two or three uncertain rows as CSV and run them that way.",
+  LIMIT:
+    "The image was discarded and nothing was read from it. Type the rows as CSV, or " +
+    "try the screenshot again after midnight India time.",
   TIMEOUT: "Try again with a smaller crop, or type the rows as CSV.",
 };
 
@@ -608,7 +640,9 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
         const dateCell = document.createElement("td");
         dateCell.textContent = day(row.date);
         const valueCell = document.createElement("td");
-        valueCell.textContent = `${row.energy_kwh.toFixed(2)} kWh`;
+        valueCell.textContent = Number.isFinite(row.energy_kwh)
+          ? `${row.energy_kwh.toFixed(2)} kWh`
+          : "n/a";
         tr.append(dateCell, valueCell);
         importReviewRows.append(tr);
       }
@@ -936,10 +970,10 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
     }
     runBadge.className = provenance === "api" ? "badge badge--api" : "badge badge--static";
     text(runBadge, provenance === "api" ? "API run" : "Offline replay");
-    const weather = result.source.weather;
-    const telemetry = result.source.telemetry;
-    setSourceBadge(provWeather, WEATHER_BADGE[weather].label, WEATHER_BADGE[weather].tone);
-    setSourceBadge(provTelemetry, TELEMETRY_BADGE[telemetry].label, TELEMETRY_BADGE[telemetry].tone);
+    const weather = WEATHER_BADGE[result.source?.weather] ?? UNKNOWN_SOURCE;
+    const telemetry = TELEMETRY_BADGE[result.source?.telemetry] ?? UNKNOWN_SOURCE;
+    setSourceBadge(provWeather, weather.label, weather.tone);
+    setSourceBadge(provTelemetry, telemetry.label, telemetry.tone);
     // A run whose clock is today is today. Anything else is a recorded run, and the
     // strip says so in the same breath as the current date, so no reader has to guess
     // whether "14 Jan 2024" is the day they are looking at the page.
@@ -956,7 +990,7 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
     }
     text(
       runDetail,
-      `${when} · Weather ${WEATHER_BADGE[weather].word}, readings ${TELEMETRY_BADGE[telemetry].word} · ${result.run_id}`,
+      `${when} · Weather ${weather.word}, readings ${telemetry.word} · ${result.run_id}`,
     );
   };
 
@@ -1040,17 +1074,26 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
     for (const row of days) {
       if (row.healthy_tail !== null) anyReference = true;
       const tr = document.createElement("tr");
+      // A figure the wire did not carry is a stated gap, never a NaN or a throw: the
+      // three cells below are the only ones built by hand rather than through kwh().
+      const fraction = row.residual_fraction;
+      const tail = row.healthy_tail;
+      const referenceN = row.reference_n;
       const cells: string[] = [
         day(row.date),
         kwh(row.obs_kwh),
         kwh(row.expected_kwh),
         kwh(row.residual_kwh),
-        row.residual_fraction === null
-          ? "Not eligible"
-          : `${(row.residual_fraction * 100).toFixed(1)}%`,
-        row.healthy_tail === null
-          ? "No matching 14-day reference"
-          : `${row.healthy_tail.toFixed(2)} (n = ${row.reference_n})`,
+        typeof fraction === "number" && Number.isFinite(fraction)
+          ? `${(fraction * 100).toFixed(1)}%`
+          : "Not eligible",
+        typeof tail === "number" && Number.isFinite(tail)
+          ? `${tail.toFixed(2)} (n = ${
+              typeof referenceN === "number" && Number.isFinite(referenceN)
+                ? referenceN
+                : "n/a"
+            })`
+          : "No matching 14-day reference",
       ];
       for (const [index, value] of cells.entries()) {
         const cell = document.createElement("td");

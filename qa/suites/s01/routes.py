@@ -386,35 +386,45 @@ def run(ctx, rec):
               severity="low", run=options_unknown)
 
     def unimplemented_verb():
-        answer = client.request("PUT", "/v1/runs", preset_body())
-        return {"actual": {"status": answer["status"], "text": (answer.get("text") or "")[:160],
-                           "error": answer.get("error")},
-                "checks": [
-                    check("the server answers at all (no dropped connection)",
-                          answer["status"] is not None, answer.get("error")),
-                    check("status == 404 NOT_FOUND through the v1 envelope, as the "
-                          "Lambda answers a PUT",
-                          answer["status"] == 404
-                          and (answer.get("json") or {}).get("error", {}).get("code")
-                          == "NOT_FOUND",
-                          {"status": answer["status"],
-                           "first_line": (answer.get("text") or "").splitlines()[:1]}),
-                ]}
+        cases = {}
+        for method in ("PUT", "DELETE", "PATCH", "HEAD"):
+            answer = client.request(method, "/v1/runs", None if method == "HEAD"
+                                    else preset_body())
+            body = answer.get("json") or {}
+            cases[method] = {"status": answer["status"],
+                             "code": (body.get("error") or {}).get("code"),
+                             "transport_error": answer.get("error"),
+                             "first_line": (answer.get("text") or "").splitlines()[:1]}
+        checks = []
+        for method, case in cases.items():
+            if method == "HEAD":
+                # A HEAD answer has the status and the headers of the GET and no body,
+                # so there is no envelope to read. What must not happen is the HTML
+                # page http.server used to send, or a dropped connection.
+                checks.append(check("HEAD answers 404 with no body and no HTML page",
+                                    case["status"] == 404
+                                    and case["transport_error"] is None
+                                    and not any("<html" in line.lower()
+                                                for line in case["first_line"]),
+                                    case))
+            else:
+                checks.append(check(method + " answers 404 NOT_FOUND in the v1 envelope",
+                                    case["status"] == 404
+                                    and case["code"] == "NOT_FOUND", case))
+        return {"actual": cases, "checks": checks}
 
-    rec.probe("api/unimplemented_verb", claim="A PUT on a known route answers through "
-              "the v1 envelope. The Lambda does; the local Plan B server must match it, "
-              "because that is the server the demo runs on.", request={
-                  "method": "PUT", "path": "/v1/runs", "headers": {},
-                  "body": preset_body()},
+    rec.probe("api/unimplemented_verb", claim="A verb the API does not route (PUT, "
+              "DELETE, PATCH, HEAD) answers 404 through the v1 envelope on the local "
+              "server, exactly as it does on the Lambda.", request={
+                  "method": "PUT, DELETE, PATCH, HEAD", "path": "/v1/runs",
+                  "headers": {}, "body": preset_body()},
               expected={"status": 404, "error.code": "NOT_FOUND"},
-              pass_condition=["the connection is answered, not dropped",
-                              "the answer is a 404 v1 envelope like the Lambda's"],
+              pass_condition=["every unrouted verb answers 404 with error.code "
+                              "NOT_FOUND", "no verb is answered by http.server itself"],
               severity="medium", run=unimplemented_verb,
-              note="The local server only implements GET, POST and OPTIONS, so a PUT "
-                   "is answered by http.server with 501 and an HTML body. Fix: add "
-                   "do_PUT, do_DELETE, do_PATCH and do_HEAD to LocalHandler, each "
-                   "calling self._serve(method), and the local server answers the same "
-                   "404 envelope the Lambda does.")
+              note="Before the fix the local server answered 501 with an HTML page and "
+                   "no CORS headers, which is a different contract from the deployed "
+                   "Lambda on the server the demo runs on.")
 
     def live_offline():
         answer = client.request("POST", "/v1/runs", live_body())

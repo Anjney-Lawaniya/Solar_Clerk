@@ -53,6 +53,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import time
 import urllib.error
@@ -66,7 +67,21 @@ RUNTIME = "python3.12"
 WORKER_HANDLER = "backend.import_worker.handler"
 API_HANDLER = "backend.api.handler"
 WORKER_FUNCTION, API_FUNCTION = "solar-clerk-import", "solar-clerk-api"
-TIMEOUT_S, MEMORY_MB = 30, 256
+# The gateway must outlive the function. An HTTP API integration caps at 30 s, so the
+# function gets 25 s and the integration the full 30 s: a run that reaches the ceiling
+# still answers with the v1 error envelope and CORS, instead of being cut off by the
+# gateway with a bare 504 that a browser cannot even read.
+FUNCTION_TIMEOUT_S = 25
+INTEGRATION_TIMEOUT_MS = 30_000
+
+# Route-level throttling on the $default stage, so a public URL is not an open tap.
+# The judge's page makes about three calls per run (health, one run, one receipt), all
+# from one browser, so 8 requests a second sustained with a burst of 16 is far above a
+# person clicking and far below a loop. The refusal is the gateway's own 429, which is
+# the one limit the Lambda cannot serve itself.
+THROTTLE_RATE_LIMIT = 8.0
+THROTTLE_BURST_LIMIT = 16
+TIMEOUT_S, MEMORY_MB = FUNCTION_TIMEOUT_S, 256
 LOG_RETENTION_DAYS = 14
 PAGE_ORIGIN = "https://anjney-lawaniya.github.io"
 CORS_ORIGINS = (PAGE_ORIGIN, "http://localhost:5173", "http://127.0.0.1:5173")
@@ -178,10 +193,29 @@ def worker_environment(names) -> dict:
             "IMPORT_BUCKET": names.bucket, "AI_ENABLED": "false"}
 
 
+def build_id() -> str:
+    """The commit this archive was built from, stamped into the function environment.
+
+    Without it health.build answers the source constant ``git-commit`` and nothing on the
+    wire says which commit is live, so "is the redeploy out" can only be answered by
+    behaviour. The deploy script runs from a checkout, so the answer is one git call; a
+    checkout git cannot read says ``unknown`` rather than guessing.
+    """
+    try:
+        finished = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short=12", "HEAD"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  timeout=15)
+        commit = finished.stdout.decode("ascii", "replace").strip()
+        return commit or "unknown"
+    except Exception:
+        return "unknown"
+
+
 def api_environment(names, machine) -> dict:
     return {"STORE_BACKEND": "dynamo", "DYNAMO_TABLE": names.table,
             "IMPORT_BUCKET": names.bucket, "WORKFLOW_ENABLED": "true",
-            "IMPORT_STATE_MACHINE_ARN": machine, "AI_ENABLED": "false"}
+            "IMPORT_STATE_MACHINE_ARN": machine, "AI_ENABLED": "false",
+            "SOLAR_BUILD": build_id()}
 
 
 def check_environment(variables: dict, label: str) -> dict:
@@ -460,7 +494,7 @@ def ensure_http_api(apigw, lam, names, function_arn: str, region: str,
         integration_id = apigw.create_integration(
             ApiId=api_id, IntegrationType="AWS_PROXY", IntegrationUri=function_arn,
             PayloadFormatVersion="2.0", IntegrationMethod="POST",
-            TimeoutInMillis=TIMEOUT_S * 1000)["IntegrationId"]
+            TimeoutInMillis=INTEGRATION_TIMEOUT_MS)["IntegrationId"]
     else:
         integration_id = integration["IntegrationId"]
         apigw.update_integration(ApiId=api_id, IntegrationId=integration_id,
@@ -473,10 +507,14 @@ def ensure_http_api(apigw, lam, names, function_arn: str, region: str,
                            AuthorizationType="NONE")
     stages = [stage.get("StageName") for stage in
               apigw.get_stages(ApiId=api_id).get("Items", [])]
+    throttle = {"ThrottlingRateLimit": THROTTLE_RATE_LIMIT,
+                "ThrottlingBurstLimit": THROTTLE_BURST_LIMIT}
     if "$default" in stages:
-        apigw.update_stage(ApiId=api_id, StageName="$default", AutoDeploy=True)
+        apigw.update_stage(ApiId=api_id, StageName="$default", AutoDeploy=True,
+                           DefaultRouteSettings=throttle)
     else:
-        apigw.create_stage(ApiId=api_id, StageName="$default", AutoDeploy=True)
+        apigw.create_stage(ApiId=api_id, StageName="$default", AutoDeploy=True,
+                           DefaultRouteSettings=throttle)
     source_arn = "arn:aws:execute-api:" + region + ":" + account + ":" + api_id + "/*"
     try:
         lam.add_permission(FunctionName=names.api, StatementId="apigateway-http-api",

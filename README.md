@@ -22,22 +22,34 @@ How the numbers are made:
 - **Attribution.** Four clipping-aware AC estimates come from the same plant function, so weather, temperature, soiling and unexplained telescope exactly to measured minus clear sky. The residual is printed, not diagnosed. A healthy-reference exceedance rank over 14 declared reference days says how unusual the gap is. It is not a fault probability.
 - **Decisions.** Tonight's backup target for a stated outage window, the wash quote against water, labour and the tariff, the load-shift window, and the escalation rule for a residual that persists for two eligible days.
 - **Brief.** English and Hindi text assembled by code from allowlisted phrase IDs. The model never writes a number.
-- **Imports.** A screenshot of an inverter table is a candidate only. The model proposes rows; code validates the image magic bytes, the 1 MiB size limit, the header wording, the row count, every date and decimal against its own source text, monotonicity and physical bounds. The only outcomes are REVIEW_REQUIRED, where a human still confirms, and REFUSED with a reason code.
+- **Imports.** A screenshot of an inverter table is a candidate only. The limits are explicit: 1 MiB of image, 14 rows from a screenshot, 31 daily rows from a CSV, and both are refused with the field named and a reason code. The model proposes rows; code validates the image magic bytes, the 1 MiB size limit, the header wording, the row count, every date and decimal against its own source text, monotonicity and physical bounds. The only outcomes are REVIEW_REQUIRED, where a human still confirms, and REFUSED with a reason code.
 - **Evidence.** One append-only receipt per opted-in run, scoped to a browser session capability sent in `X-Solar-Session`. No account, no login, and no readings in logs.
 
-Every preset run is labelled **Replay** and **Simulated**: archived weather on a pinned clock, with declared synthetic inverter readings. The warnings `REPLAY`, `SIMULATED_TELEMETRY` and `SOILING_STATIC` travel inside the result and appear on screen.
+Every preset run is labelled **Replay** and **Simulated**: archived weather on a
+pinned clock, with declared synthetic inverter readings. The warnings travel inside the
+result and appear on screen. What each preset actually carries, read from the API:
+
+| Preset | Warnings |
+| --- | --- |
+| `delhi-fog` | `REPLAY`, `SIMULATED_TELEMETRY`, `SOILING_STATIC` |
+| `delhi-dust` | `REPLAY`, `SIMULATED_TELEMETRY` |
+| `fault-sim` | `REPLAY`, `SIMULATED_TELEMETRY`, `SOILING_STATIC`, `DEPOSIT_SENSITIVITY` |
+| `clear-control` | `REPLAY`, `SIMULATED_TELEMETRY`, `SOILING_UNKNOWN` |
+
+`delhi-dust` carries no soiling warning, because its soil block is present but the
+soiling term is not what drives that week's advice.
 
 ## 60-second quickstart (Windows PowerShell)
 
-Prerequisites: Python 3.12 as `py -3.12`, and Node 20.19 or newer for the page.
+Prerequisites: Python 3.10 or newer, and Node 20.19 or newer or 22.12 and above, which is the range vite 8.4.4 declares. The commands below use `py -3.12`; the whole suite, the selfcheck and the server were also run on 3.10.
 
-**Path A, the published replay.** Open https://anjney-lawaniya.github.io/Solar_Clerk/. That is the offline replay build: no setup, no API, no account and no AWS. It shows the saved run, not a live one.
+**Path A, the published replay.** Open https://anjney-lawaniya.github.io/Solar_Clerk/. No setup, no account. The page is built with the deployed API as its base URL, so it calls that API first and shows the live result when the API answers. When the API does not answer, the page shows the bundled replay from `web/public/replay.json` with the offline banner up.
 
 **Path B, local and offline.** The engine checks itself, then the page runs on the pinned replay:
 
 ```powershell
 cd Solar_Clerk
-py -3.12 -m backend.api --selfcheck      # 28 API checks, no AWS, no network
+py -3.12 -m backend.api --selfcheck      # 34 API checks, no AWS, no network
 ```
 
 ```powershell
@@ -56,12 +68,14 @@ py -3.12 -m backend.api --serve --port 8000
 
 The page calls `http://127.0.0.1:8000` by default, and the local server allows the Vite origins on 5173. The Python server serves the JSON API only; the page itself is the Vite build. The store defaults to `STORE_BACKEND=file` at `.local_data/store.json`.
 
-Tests, 81 of them, with or without pytest installed:
+Tests, 112 of them, with or without pytest installed:
 
 ```powershell
-py -3.12 tests/test_physics.py
-py -3.12 tests/test_planner.py
-py -3.12 tests/test_gate_api.py
+py -3.12 tests/test_physics.py           # 13
+py -3.12 tests/test_planner.py           # 29
+py -3.12 tests/test_gate_api.py          # 55
+py -3.12 tests/test_strands_image.py     # 8
+py -3.12 tests/test_contract_gaps.py     # 7
 py -3.12 -m pytest tests -q              # if pytest is installed
 ```
 
@@ -69,7 +83,7 @@ py -3.12 -m pytest tests -q              # if pytest is installed
 
 ### Local open-source stack, the part that ran here
 
-LocalStack is pinned to an exact image, and `bootstrap_aws.py --localstack --verify` runs real boto3 calls against it:
+`bootstrap_aws.py --localstack --verify` runs real boto3 calls against a LocalStack container. The image version is given on the command line below and is not pinned inside the script:
 
 ```powershell
 docker run --rm -d --name solar-clerk-localstack -p 4566:4566 localstack/localstack:4.14.0
@@ -102,57 +116,109 @@ What ran locally and what runs in the cloud:
 
 | Piece | Where it ran for this build |
 | --- | --- |
-| Physics, attribution, planner, gate, bilingual brief | Local, Python 3.12 standard library |
-| S3, DynamoDB, Step Functions definition | LocalStack 4.14.0 on this laptop |
+| Physics, attribution, planner, gate, bilingual brief | Local, Python standard library |
+| S3, DynamoDB, Step Functions definition | LocalStack 4.14.0, run on the development machine with Docker |
 | Web build and the replay page | Local Vite build, checked from a subfolder |
 | Strands with Ollama extraction | Local model, same deterministic gate |
-| Lambda, API Gateway, Amplify, Bedrock | Not created. The Free Plan account is still pending review |
+| Lambda, API Gateway, Step Functions, DynamoDB | Deployed in ap-southeast-2, see below |
+| Bedrock | Not called: the deployed function has AI switched off |
 
-### Live AWS, Mumbai ap-south-1
+### Live AWS, ap-southeast-2
 
 ```powershell
-py -3.12 scripts/bootstrap_aws.py --profile solar-clerk --region ap-south-1 --worker-arn <solar-clerk-import-arn> --role-arn <state-machine-role-arn>
+py -3.12 scripts/bootstrap_aws.py --profile solar-clerk --region ap-southeast-2 --worker-arn <solar-clerk-import-arn> --role-arn <state-machine-role-arn>
 py -3.12 scripts/deploy.py --dry-run
-py -3.12 scripts/deploy.py --stage demo --region ap-south-1 --profile solar-clerk
-powershell -ExecutionPolicy Bypass -File scripts/smoke.ps1 -BaseUrl https://<api-id>.execute-api.ap-south-1.amazonaws.com
+py -3.12 scripts/deploy.py --stage demo --region ap-southeast-2 --profile solar-clerk
+powershell -ExecutionPolicy Bypass -File scripts/smoke.ps1 -BaseUrl https://<api-id>.execute-api.ap-southeast-2.amazonaws.com
 ```
 
 `deploy.py` builds one pure-Python archive from an explicit allowlist: the nine `backend/*.py` modules plus four pinned `data/` files. No boto3, no wheels, no native code, no SAM and no Docker. A 100 KB (102,400 byte) build gate fails the build instead of shipping a fat archive. The archive lands at `dist/solar-clerk-demo-<digest>.zip` and is uploaded with `UpdateFunctionCode` to `solar-clerk-import` and then `solar-clerk-api`, waiting for `function_updated_v2` after each. `--zip <previous.zip>` re-uploads a saved archive for rollback.
 
-Bedrock uses `BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0` with the runtime client in ap-south-1, the APAC inference profile, as the AWS model card describes. If that profile is not routable there is one fallback only: `amazon.nova-lite-v1:0` with the client in ap-southeast-2. If both fail, the AI routes disable and the deterministic bilingual text stays.
+Bedrock reads one model id from `BEDROCK_MODEL_ID` and one region from `BEDROCK_REGION` (falling back to `AWS_REGION`), and calls the Converse API there. `bootstrap_aws.py` sets the model id to `apac.amazon.nova-lite-v1:0` and the region to `ap-southeast-2`. There is no second model and no fallback branch in the code: if the call fails, the AI route refuses with `AI_UNAVAILABLE` and the deterministic bilingual text stays.
 
-Status: the AWS Free Plan account is still pending review, so the live path is prepared and not yet executed. No Lambda, API Gateway, Step Functions execution or Bedrock call has run in a live account.
+Status: deployed and answering. The stack below is live in `ap-southeast-2`, and the
+published page at Path A calls it:
+
+```text
+GET https://pixolm0ztg.execute-api.ap-southeast-2.amazonaws.com/v1/health
+{"v": 1, "ok": true, "build": "git-commit", "ai_enabled": false,
+ "workflow_enabled": true, "evidence_enabled": true}
+```
+
+What that means, switch by switch:
+
+- `ai_enabled` is false. No request can reach Bedrock, so no token is billed. An
+  uploaded screenshot is refused with `AI_UNAVAILABLE`, and the page offers the
+  recorded extraction instead. Turning AI on is a separate decision and a separate
+  cost.
+- `workflow_enabled` is true, so `POST /v1/imports` starts one Step Functions
+  execution per call. The state machine in `infra/import-state-machine.asl.json` runs
+  the same gate.
+- `evidence_enabled` is true, so an opted-in run writes one receipt to DynamoDB.
+- `build` is the literal placeholder `git-commit`, because `SOLAR_BUILD` is not set at
+  deploy time. The running code therefore cannot be matched to a commit from the
+  outside. Set `SOLAR_BUILD` to the commit id when deploying.
+
+The API is public and unauthenticated by design (see Security posture), so every one
+of those routes is reachable by anyone with the URL. The only thing bounding the
+spend today is `ai_enabled` being false.
 
 ## What is verified
 
+Every row below is a command in this repository, run on a clean checkout, with the
+number it printed. Nothing in this table is an estimate.
+
 | Check | Result |
 | --- | --- |
-| 81 unit tests in `tests/` | pass: 13 physics, 28 planner and attribution, 40 gate and API |
-| `py -3.12 -m backend.api --selfcheck` | 28 API checks pass, no AWS and no network |
-| `py -3.12 scripts/deploy.py --dry-run` | archive 91,021 bytes, 11,379 bytes of headroom under the 100 KB gate |
-| Windows print to PDF of the installer sheet | one A4 page, with the rupee sign and Devanagari rendering |
-| `npm ci` then `npm run build`, served from `/Solar_Clerk/` | the page loads the bundled replay and shows the offline banner |
-| `py -3.12 -m backend.api --emit-replay web/public/replay.json` | reproduces the committed replay, `run_a1d8d893f3b4` |
+| `py -3.12 tests/test_physics.py` and the other four files | 112 tests pass: 13 physics, 29 planner and attribution, 55 gate and API, 8 Strands image, 7 contract gaps |
+| `py -3.12 -m backend.api --selfcheck` | 34 API checks pass, with every proxy pointed at a dead port, so no AWS and no network |
+| `py -3.12 scripts/deploy.py --dry-run` | archive 96,848 bytes, 5,552 bytes of headroom under the 100 KB gate |
+| print to PDF of the installer sheet | one A4 page (measured through a headless browser print of the built page) |
+| `npm ci` then `npm run build` | builds in under a second, 52 KB of JavaScript and 27 KB of CSS, assets referenced relatively so the page works from `/Solar_Clerk/` |
+| `py -3.12 -m backend.api --emit-replay web/public/replay.json` | reproduces the committed replay byte for byte, 22,169 bytes, `run_a1d8d893f3b4` |
+| the built page served locally, driven in a headless browser | first contentful paint 312 ms locally, 2.2 s at 400 kbit/s with 400 ms latency, chart drawn 154 ms after paint |
+| `py -3.12 -m backend.api --serve --port 8000` from a fresh clone | answers `/v1/health`, returns a 72 hour ledger, creates `.local_data/store.json` with no manual step |
 
-Two more checks ran on the Windows machine, with Docker and Windows PowerShell 5.1.
+Two more checks need Docker and Windows PowerShell, so they are not part of the
+portable set above:
 
-LocalStack verify, with `localstack/localstack:4.14.0` and `py -3.12 scripts/bootstrap_aws.py --localstack --verify`:
+- `scripts/bootstrap_aws.py --localstack --verify` describes the S3 bucket, the
+  DynamoDB table and the state machine, creates only what is missing, then does a real
+  put, get and delete round trip in each. It prints the exact PowerShell block for
+  `py -3.12 -m backend.api --serve` against what it built.
+- `scripts/smoke.ps1` runs six checks against a running API: health, the delhi-fog
+  replay ledger, evidence save and list, cross-session isolation, the missing-session
+  refusal, and an unusable image ending `REFUSED`.
 
-```text
-PASS s3 solar-clerk-demo-8df6d4: private, SSE-S3, imports/ expires in 1 day
-PASS dynamodb solar-clerk-demo: pk/sk strings, on-demand, TTL on expires_at
-PASS step functions solar-clerk-import-demo: created, Standard
-PASS verify s3 put/get/delete: 16 bytes round-tripped
-PASS verify dynamodb put/get/delete
-PASS verify step functions describe: ACTIVE, 3 states
-PASS three resources ready in ap-south-1 via http://localhost:4566
-```
+Both scripts are in `scripts/` and neither is exercised by the test suite in `tests/`.
 
-PowerShell 5.1 smoke, with `powershell -ExecutionPolicy Bypass -File .\scripts\smoke.ps1`:
+## Security posture
 
-```text
-SMOKE PASS: 6 checks, 0 failures (health, delhi-fog replay ledger, evidence save/list, cross-session isolation, missing-session 400 refusal, and unusable image refusal REFUSED/AI_UNAVAILABLE with WORKFLOW_ENABLED=false)
-```
+This is a demo with no account and no login, and that is a decision, not an oversight.
+What it means, stated here so nobody has to find it themselves:
+
+- **The API is public and unauthenticated.** `X-Solar-Session` and `Idempotency-Key`
+  are UUIDs the caller invents. They isolate one browser's receipts from another's;
+  they are not credentials and they prove nothing about who is calling.
+- **There is no rate limit.** Nothing in `backend/api.py` counts requests. A loop can
+  run the full ledger as fast as the server answers, which on the deployed stack is one
+  Lambda invocation per request.
+- **The AI path is off on the deployment.** `ai_enabled` is false, so no request can
+  reach Bedrock and no token is billed. If it were on, the only limit would be a global
+  daily budget of 66 calls and a lifetime budget of 200, and that budget is not keyed to
+  a caller: the first 66 requests of the day spend it, whoever sends them.
+- **The evidence store is append only and open.** Any invented session can write a
+  receipt, and writes are not capped per session; only the read is capped at 20.
+- **The upload path is bounded by the contract.** 1 MiB decoded, 14 rows, PNG or JPEG,
+  magic bytes sniffed before the declared type is trusted. A body larger than that is
+  still read into memory before the contract sees it, so the cap protects the planner,
+  not the process.
+- **No secret is in the page or the history.** The built bundle carries no key, the
+  code has no `eval` and no `innerHTML`, and the git history holds only the LocalStack
+  dummy credentials from the bootstrap examples.
+- **The page has no Content-Security-Policy.** GitHub Pages cannot send one, so the
+  defence against injected script is that the page fills its panels with `textContent`
+  and never builds markup from a string.
 
 ## Data and formula provenance
 
@@ -194,7 +260,7 @@ Development was assisted by Google Gemini and by Instinct. At runtime, AI is res
 | `data/` | pinned fixtures, the untouched raw payloads, and `manifest.json` with URLs and hashes |
 | `infra/` | `import-state-machine.asl.json`, three states |
 | `scripts/` | `bootstrap_aws.py`, `deploy.py`, `smoke.ps1`, `fixtures.py` |
-| `tests/` | the 81 tests |
+| `tests/` | the 112 tests |
 | `ROADMAP.md` | the build spec and the frozen contracts |
 
 ## Publishing the replay on GitHub Pages

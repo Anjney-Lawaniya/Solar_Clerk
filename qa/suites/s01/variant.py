@@ -46,40 +46,45 @@ def run(ctx, rec):
     def budget_exhausted():
         key = ctx.key("variant/budget")
         answer = client.request("POST", "/v1/imports", import_body(),
-                                 headers(SESSION_A, key))
+                                headers(SESSION_A, key))
         body = answer.get("json") or {}
-        status_body = client.request("GET", "/v1/imports/" + str(body.get("import_id")),
-                                      headers(SESSION_A)).get("json") or {}
-        return {"actual": {"accepted": body, "status": status_body,
-                           "status_code": answer["status"]},
+        envelope = body.get("error") or {}
+        import_id = "imp_" + key
+        status_body = client.request("GET", "/v1/imports/" + import_id,
+                                     headers(SESSION_A)).get("json") or {}
+        return {"actual": {"upload_status": answer["status"], "upload_body": body,
+                           "job_status": status_body},
                 "checks": [
-                    check("the upload is accepted as a job",
-                          answer["status"] == 202, answer["status"]),
-                    check("a zero budget refuses instead of spending",
-                          status_body.get("status") == "REFUSED",
-                          status_body.get("status")),
-                    check("the reason is AI_UNAVAILABLE",
-                          status_body.get("reason") == "AI_UNAVAILABLE",
+                    check("the upload answers 429, not 202", answer["status"] == 429,
+                          answer["status"]),
+                    check("the error code is LIMIT", envelope.get("code") == "LIMIT",
+                          envelope.get("code")),
+                    check("the message says the daily limit was reached",
+                          "limit" in str(envelope.get("message", "")).lower(),
+                          envelope.get("message")),
+                    check("the job row still holds REFUSED/LIMIT, so a poll is honest",
+                          status_body.get("status") == "REFUSED"
+                          and status_body.get("reason") == "LIMIT",
+                          {"status": status_body.get("status"),
+                           "reason": status_body.get("reason")}),
+                    check("the reason is not the provider outage code",
+                          status_body.get("reason") != "AI_UNAVAILABLE",
                           status_body.get("reason")),
                     check("no rows are invented", status_body.get("rows") == [],
                           status_body.get("rows")),
-                ],
-                "flaws": [
-                    flaw("LIMIT and HTTP 429 are unreachable: an exhausted AI budget "
-                         "is reported as AI_UNAVAILABLE, so the client cannot tell a "
-                         "budget cap from a provider outage", True),
                 ]}
 
     rec.probe("variant/ai_budget_exhausted", claim="With the AI budget at zero, an "
-              "upload is refused before any model call and the refusal says "
-              "AI_UNAVAILABLE.", request={
+              "upload answers 429 LIMIT and the stored job carries REFUSED/LIMIT, so a "
+              "spent budget is never reported as a provider outage.", request={
                   "method": "POST", "path": "/v1/imports",
                   "headers": headers(SESSION_A, "<key: variant/budget>"),
                   "body": import_body(), "server": "variant (AI_DAILY_LIMIT=0)"},
-              expected={"status": 202, "job status": "REFUSED",
-                        "reason": "AI_UNAVAILABLE"},
-              pass_condition=["the job is accepted then refused",
-                              "the reason is a documented refusal code",
+              expected={"status": 429, "error.code": "LIMIT",
+                        "job status": "REFUSED", "reason": "LIMIT"},
+              pass_condition=["the upload answers 429 with code LIMIT",
+                              "the message names the daily limit",
+                              "the job row holds REFUSED/LIMIT",
                               "no rows reach the review table"],
               severity="high", run=budget_exhausted)
 

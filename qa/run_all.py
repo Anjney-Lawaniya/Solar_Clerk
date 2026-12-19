@@ -159,8 +159,10 @@ def build_summary(meta: dict, suites: list, harness_error: str = "") -> tuple:
     for suite in suites:
         if suite["built"]:
             continue
-        lines.append("- " + str(suite["number"]) + ". " + suite["title"] + ": "
-                     + suite["covers"])
+        detail = suite["covers"]
+        if suite.get("error"):
+            detail = (detail + ". " if detail else "") + "NOT BUILT: " + suite["error"]
+        lines.append("- " + str(suite["number"]) + ". " + suite["title"] + ": " + detail)
     lines.append("")
 
     lines += ["## What this run does not cover", ""]
@@ -185,6 +187,7 @@ def build_summary(meta: dict, suites: list, harness_error: str = "") -> tuple:
                "harness_error": harness_error,
                "suites": [{"number": suite["number"], "id": suite["id"],
                            "title": suite["title"], "built": suite["built"],
+                           "error": suite.get("error", ""),
                            "counts": suite["counts"],
                            "probes": [{"probe_id": record["probe_id"],
                                        "verdict": record["verdict"],
@@ -226,7 +229,7 @@ def main(argv=None) -> int:
     say("output " + str(run_dir))
 
     wanted = [int(part) for part in args.only.replace(" ", "").split(",") if part]
-    suites_meta = [dict(suite) for suite in registry.SUITES]
+    suites_meta = registry.discover(QA_DIR)
     for suite in suites_meta:
         suite["counts"] = {}
         suite["records"] = []
@@ -254,7 +257,8 @@ def main(argv=None) -> int:
             "file store)")
         ctx = Ctx(repo=repo, run_dir=run_dir, store_dir=store_dir,
                   client=backend.client(), python=python, run_id=run_id,
-                  log_dir=log_dir, host=backend.host)
+                  log_dir=log_dir, host=backend.host, port=backend.port,
+                  backend=backend)
 
         for suite in suites_meta:
             if not suite["built"] or not suite["module"]:
@@ -318,6 +322,11 @@ def main(argv=None) -> int:
             "No performance or mutation bounds: suites 9 and 15.",
             "Absolute timestamps are not frozen: preset runs carry the preset clock and "
             "are fully deterministic, but a CSV run stamps the machine clock.",
+            "Suite 2 covers the battery accounting, the window, the target, the shift, "
+            "the wash and the action code. The day level attribution waterfall and the "
+            "reference scoring are exercised only through their wire shape in suite 1, "
+            "so their arithmetic is still carried by the repo's own tests, not by a "
+            "probe here.",
         ],
     }
 

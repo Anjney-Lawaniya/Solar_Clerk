@@ -29,7 +29,7 @@ CONTRACT_VERSION = 1
 ERROR_CODES = ("BAD_REQUEST", "NOT_FOUND", "TOO_LARGE", "LIMIT", "UNAVAILABLE")
 REFUSAL_REASONS = (
     "NOT_TABLE", "INVALID_SCHEMA", "UNIT_OR_METER", "DATE_OR_ORDER", "COUNTER_RESET",
-    "PHYSICAL_BOUND", "MANUAL_CHECK", "AI_UNAVAILABLE", "TIMEOUT",
+    "PHYSICAL_BOUND", "MANUAL_CHECK", "AI_UNAVAILABLE", "LIMIT", "TIMEOUT",
 )
 PRESET_IDS = ("delhi-fog", "delhi-dust", "fault-sim", "clear-control")
 MOUNT_VALUES = ("open_rack_glass_polymer", "close_mount_glass_glass")
@@ -119,7 +119,12 @@ def _num(value, field, minimum=None, maximum=None, nullable=False, upper_open=Fa
         _bad(field, "Expected a finite number.")
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         _bad(field, "Expected a finite number.")
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError:
+        # 1e309 arrives as an integer past float range (json parses it through
+        # Decimal), so float() would raise where the contract wants a refusal.
+        _bad(field, "Expected a finite number.")
     if not math.isfinite(number):
         _bad(field, "Expected a finite number.")
     if minimum is not None and (number <= minimum if lower_open else number < minimum):

@@ -1,0 +1,10 @@
+{
+ "source": "hand written Hindi briefs in the register of the shipped ones (short sentences, numbers spelled out), long enough to stress the panels and the printed sheet",
+ "note": "The brief is a wire field, so a Hindi run is a real result with brief.hi replaced. The long variant is the worst case a translator could plausibly send: two long clauses and a compound word.",
+ "briefs": {
+  "shipped": "वास्तविक उत्पादन अपेक्षित मान के करीब है। आउटेज से पहले बैटरी को 96% तक चार्ज करें। यह पिन किए गए स्नैपशॉट का रीप्ले डेटा है, लाइव पूर्वानुमान नहीं।",
+  "long": "आज दोपहर के बाद बादल छँटने के बाद आपके पैनल ने अपेक्षा के अनुरूप बिजली बनाई है, लेकिन कल सुबह छह बजे तक चलने वाले आउटेज से पहले बैटरी को छियानबे प्रतिशत तक चार्ज कर लें, क्योंकि शाम को घर का भार बढ़ता है और धूल के कारण पैनल की सफाई का खर्च भी जोड़ना पड़ सकता है।",
+  "compound": "विद्युत्प्रवाहमापकयन्त्रप्रतिस्थापनव्ययक्रमविवरणपत्रक",
+  "empty": ""
+ }
+}

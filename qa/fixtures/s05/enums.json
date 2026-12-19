@@ -1,0 +1,56 @@
+{
+ "source": "the labels and sentences web/src/view_actions.ts and web/src/view_input_why.ts map each wire enum value to, copied by hand at the commit this suite shipped with",
+ "note": "A null expectation means the page renders nothing for that value: the probe then requires the rendered page to be identical to the baseline, so a value that changes the page has to be explained.",
+ "enums": {
+  "source.weather": {
+   "element": "prov-weather",
+   "values": {"live": "Live", "archive": "Archive", "replay": "Replay"}
+  },
+  "source.telemetry": {
+   "element": "prov-telemetry",
+   "values": {"observed": "Observed", "simulated": "Simulated", "none": "No readings"}
+  },
+  "action.code": {
+   "element": "headline-code",
+   "values": {
+    "LOAD_REDUCE": "Load cannot be carried through the outage",
+    "PRECHARGE_ADVISED": "Pre-charge advised",
+    "UNEXPLAINED_REPEAT": "Repeated unexplained shortfall",
+    "WASH_QUOTE": "Get a wash quote",
+    "RAIN_WAIT": "Wait for rain",
+    "SHIFT_LOAD": "Shift the deferrable load",
+    "NO_URGENT_ACTION": "No urgent action",
+    "NEEDS_INPUT": "Needs input"
+   }
+  },
+  "action.severity": {
+   "element": "headline-severity",
+   "values": {"urgent": "urgent", "watch": "watch", "info": "info"}
+  },
+  "brief.style": {
+   "element": null,
+   "values": {"fixed": null, "nova_ids": null}
+  },
+  "evidence.status": {
+   "element": null,
+   "values": {"saved": null, "disabled": null, "unavailable": null}
+  },
+  "warnings": {
+   "element": "warning-list",
+   "values": {
+    "REPLAY": "Weather is a pinned replay snapshot, not a live forecast.",
+    "SIMULATED_TELEMETRY": "The inverter readings are declared synthetic values.",
+    "ASSUMED_MOUNT": "No mount was given, so the open-rack glass/polymer case is assumed.",
+    "SOILING_UNKNOWN": "Soiling is unknown, so it is treated as no loss and no wash advice follows.",
+    "SOILING_STATIC": "Soiling is a declared static scenario, not a measured one.",
+    "PM_FORECAST_HELD": "The particulate forecast was held back, so the dust term is unused.",
+    "PARTIAL_HOUR_EXCLUDED": "The current hour is incomplete and was left out of the run.",
+    "MISSING_WEATHER": "Some weather hours were missing, so part of the window is unavailable.",
+    "UNMATCHED_REFERENCE": "No matching 14-day reference, so there is no exceedance figure.",
+    "DEPOSIT_SENSITIVITY": "The advice would change with no soiling loss, so read it as a scenario.",
+    "INITIAL_SOC_BELOW_FLOOR": "The battery starts below its own floor.",
+    "NO_CHARGE_WINDOW": "No whole hour is left before the outage window opens."
+   }
+  }
+ }
+}

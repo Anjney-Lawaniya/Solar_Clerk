@@ -81,6 +81,11 @@ PUBLIC_ORIGINS = ("https://anjney-lawaniya.github.io",)   # the Pages frontend
 ALLOWED_ORIGINS = LOCAL_ORIGINS + PUBLIC_ORIGINS
 ALLOW_HEADERS = "Content-Type, X-Solar-Session, Idempotency-Key"
 ALLOW_METHODS = "GET, POST, OPTIONS"
+# A body above this is refused before it is parsed. API Gateway answers a body in the
+# 2 to 10 MB range with its own bare message and no CORS headers, so a browser sees an
+# opaque failure; refusing here keeps the v1 envelope, the field path and the allow
+# header. The 10 MB ceiling above it is an API Gateway limit and cannot be moved here.
+MAX_BODY_BYTES = 2 * 1024 * 1024
 STATUS_BY_CODE = {"BAD_REQUEST": 400, "NOT_FOUND": 404, "TOO_LARGE": 413,
                   "LIMIT": 429, "UNAVAILABLE": 503}
 RESULT_KEYS = ("v", "run_id", "model_rev", "as_of", "source", "history_days",
@@ -221,6 +226,11 @@ def _request(event) -> tuple:
 
 
 def _body_json(body) -> dict:
+    size = 0 if body is None else (
+        len(body) if isinstance(body, (bytes, bytearray))
+        else len(str(body).encode("utf-8", "replace")))
+    if size > MAX_BODY_BYTES:
+        raise ContractError("TOO_LARGE", "body", "Request body is larger than 2 MiB.")
     if body is None or (isinstance(body, str) and not body.strip()):
         raise ApiError("BAD_REQUEST", "Expected a JSON body.", "body")
     if isinstance(body, (bytes, bytearray)):
@@ -764,12 +774,22 @@ def _start_execution(job: dict) -> None:
 
 
 def launch_job(job: dict, store, session: str) -> str:
-    """Start the job on the configured path and return the status to report."""
+    """Start the job on the configured path and return the status to report.
+
+    A spent AI budget is reported as LIMIT, which section 5 already maps to HTTP
+    429, instead of being folded into the AI_UNAVAILABLE refusal. The job row still
+    holds REFUSED/LIMIT, so a client that polls instead of reading the upload answer
+    sees the same reason.
+    """
     if workflow_enabled():
         _start_execution(job)
         return "PENDING"
     try:
         import_worker.run_job(job, store=store)
+    except import_worker.BudgetExhausted:
+        raise ApiError("LIMIT",
+                       "The daily limit for reading screenshots has been reached. "
+                       "Try again after midnight India time.") from None
     except (import_worker.GateRefused, import_worker.ImportFailed):
         pass  # the stored status already carries REFUSED and its reason code
     return str(store.get_import(session, job["import_id"]).get("status") or "PENDING")
@@ -809,7 +829,12 @@ def _imports(body, headers) -> dict:
                "dc_kwp": float(request.site_ratings_dc_kwp),
                "ac_kw": float(request.site_ratings_ac_kw)}
         status = launch_job(job, store, session)
-    except (StoreError, ApiError):
+    except ApiError as error:
+        _discard(store, import_id, object_key, session)
+        if error.code == "LIMIT":
+            raise  # the budget answer is the honest one; do not flatten it to 503
+        raise ApiError("UNAVAILABLE", "Import could not be started.") from None
+    except StoreError:
         _discard(store, import_id, object_key, session)
         raise ApiError("UNAVAILABLE", "Import could not be started.") from None
     return _json(202, {"v": CONTRACT_VERSION, "import_id": import_id, "status": status})
@@ -941,6 +966,22 @@ class LocalHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._serve("POST")
 
+    # Every verb reaches the same dispatch, so a verb the API does not route is a 404
+    # in the v1 envelope here exactly as it is on the Lambda. Without these,
+    # http.server answers 501 with an HTML page and no CORS headers, which is a
+    # different contract on the server the local demo runs on.
+    def do_PUT(self):
+        self._serve("PUT")
+
+    def do_DELETE(self):
+        self._serve("DELETE")
+
+    def do_PATCH(self):
+        self._serve("PATCH")
+
+    def do_HEAD(self):
+        self._serve("HEAD", send_body=False)
+
     def _event(self, method: str, path: str) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length > 0 else b""
@@ -958,7 +999,7 @@ class LocalHandler(BaseHTTPRequestHandler):
             "isBase64Encoded": False,
         }
 
-    def _serve(self, method: str) -> None:
+    def _serve(self, method: str, send_body: bool = True) -> None:
         # CORS is already on the response: handler() applies it for the Lambda and
         # this server alike, so there is one allowlist and no duplicated header.
         started = time.monotonic()
@@ -971,7 +1012,7 @@ class LocalHandler(BaseHTTPRequestHandler):
             self.send_header(str(name), str(value))
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        if body:
+        if body and send_body:
             self.wfile.write(body)
         elapsed = int((time.monotonic() - started) * 1000)
         self.log_message("%s %s -> %s in %d ms", method, path, status, elapsed)

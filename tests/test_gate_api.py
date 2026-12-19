@@ -955,6 +955,12 @@ def test_worker_refusal_path_persists_the_reason():
 
 
 def test_worker_fails_closed_when_the_budget_is_denied():
+    """A spent budget is refused before any model call, with its own reason code.
+
+    The reason is LIMIT, not AI_UNAVAILABLE: telling a reader "the AI is unavailable"
+    when the daily cap was hit is the wrong sentence, and the contract already carries
+    LIMIT and HTTP 429 for exactly this case.
+    """
     calls = []
 
     def ready(data, mime, **kwargs):
@@ -974,7 +980,31 @@ def test_worker_fails_closed_when_the_budget_is_denied():
         finally:
             os.environ.pop("AI_DAILY_LIMIT", None)
         assert calls == []
-        assert store.get_import(session, job["import_id"])["reason"] == "AI_UNAVAILABLE"
+        assert store.get_import(session, job["import_id"])["reason"] == "LIMIT"
+
+
+def test_a_spent_budget_answers_429_with_the_limit_code():
+    """The upload route reports the budget cap as 429 LIMIT, not as a provider outage.
+
+    The job row still holds REFUSED/LIMIT, so a client that polls instead of reading
+    the upload answer sees the same reason rather than a different story.
+    """
+    with local_store():
+        session, key = str(uuid.uuid4()), str(uuid.uuid4())
+        upload = {"v": 1, "mime": "image/png", "data_b64": PNG_B64, "consent": True,
+                  "site_ratings": {"dc_kwp": 3, "ac_kw": 3}}
+        os.environ["AI_ENABLED"] = "1"
+        os.environ["AI_DAILY_LIMIT"] = "0"
+        try:
+            response = call("POST", "/v1/imports", upload, session=session, key=key)
+            assert response["statusCode"] == 429
+            assert payload(response)["error"]["code"] == "LIMIT"
+            status = payload(call("GET", f"/v1/imports/imp_{key}", session=session))
+            assert status["status"] == "REFUSED"
+            assert status["reason"] == "LIMIT"
+        finally:
+            os.environ.pop("AI_ENABLED", None)
+            os.environ.pop("AI_DAILY_LIMIT", None)
 
 
 def test_worker_rejects_a_bad_envelope():

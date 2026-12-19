@@ -95,6 +95,7 @@ export const REFUSAL_REASONS = [
   "PHYSICAL_BOUND",
   "MANUAL_CHECK",
   "AI_UNAVAILABLE",
+  "LIMIT",
   "TIMEOUT",
 ] as const;
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];
@@ -353,7 +354,12 @@ export interface ImportRequest {
 export interface ImportAccepted {
   v: typeof CONTRACT_VERSION;
   import_id: string;
-  status: "PENDING";
+  /**
+   * The status the job had when the upload was answered. `PENDING` is the usual
+   * value, and `REFUSED` arrives on the same 202 when the gate refused at once, so
+   * this is the same union a poll can carry rather than a single literal.
+   */
+  status: ImportStatusValue;
 }
 
 export interface ImportStatus {

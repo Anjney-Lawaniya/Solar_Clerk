@@ -1,0 +1,981 @@
+{
+ "source": "web/src/contracts.ts, the RunResult interface tree, as of the commit this suite shipped with",
+ "note": "Every field the wire carries for POST /v1/runs. One probe per field per applicable mutation, plus the row-boundary cases. The suite checks this inventory against the live baseline and fails drift/if a key appears that is not documented here.",
+ "baseline": "POST /v1/runs {v:1, source:{kind:preset,preset_id:delhi-fog}, save_evidence:false, tariff_inr_kwh:8}",
+ "fields": [
+  {
+   "path": "v",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "high"
+  },
+  {
+   "path": "run_id",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "critical"
+  },
+  {
+   "path": "model_rev",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "low"
+  },
+  {
+   "path": "as_of",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "critical"
+  },
+  {
+   "path": "source",
+   "kind": "object",
+   "ops": [
+    "null",
+    "missing",
+    "empty_array"
+   ],
+   "severity": "high",
+   "note": "block"
+  },
+  {
+   "path": "source.weather",
+   "kind": "enum",
+   "ops": [
+    "unknown_enum",
+    "null",
+    "missing"
+   ],
+   "values": [
+    "live",
+    "archive",
+    "replay"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "source.telemetry",
+   "kind": "enum",
+   "ops": [
+    "unknown_enum",
+    "null",
+    "missing"
+   ],
+   "values": [
+    "observed",
+    "simulated",
+    "none"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "source.weather_fetched_at",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "low"
+  },
+  {
+   "path": "source.urls",
+   "kind": "array",
+   "ops": [
+    "empty_array",
+    "null",
+    "missing"
+   ],
+   "severity": "low",
+   "note": "string list, never rendered"
+  },
+  {
+   "path": "source.clock",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "low"
+  },
+  {
+   "path": "history_days",
+   "kind": "array",
+   "ops": [
+    "empty_array",
+    "null",
+    "missing"
+   ],
+   "severity": "high",
+   "note": "row array; rows walked at the first and last row"
+  },
+  {
+   "path": "history_days[0].date",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[0].obs_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[0].clear_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[0].wx25_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[0].wx_temp_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[0].expected_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[0].residual_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[0].residual_fraction",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[0].healthy_tail",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[0].reference_n",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[-1].date",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[-1].obs_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[-1].clear_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[-1].wx25_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[-1].wx_temp_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[-1].expected_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[-1].residual_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[-1].residual_fraction",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[-1].healthy_tail",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "history_days[-1].reference_n",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "forecast",
+   "kind": "array",
+   "ops": [
+    "empty_array",
+    "null",
+    "missing"
+   ],
+   "severity": "high",
+   "note": "row array; rows walked at the first and last row"
+  },
+  {
+   "path": "forecast[0].end",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "forecast[0].nominal_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "forecast[0].low_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "forecast[0].soc_pct",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "forecast[0].low_soc_pct",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "low"
+  },
+  {
+   "path": "forecast[0].visibility_m",
+   "kind": "nullable",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "low"
+  },
+  {
+   "path": "forecast[0].rain_mm",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "forecast[0].rain_probability_pct",
+   "kind": "nullable",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "low"
+  },
+  {
+   "path": "forecast[-1].end",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "forecast[-1].nominal_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "forecast[-1].low_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "forecast[-1].soc_pct",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "forecast[-1].low_soc_pct",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "low"
+  },
+  {
+   "path": "forecast[-1].visibility_m",
+   "kind": "nullable",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "low"
+  },
+  {
+   "path": "forecast[-1].rain_mm",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "forecast[-1].rain_probability_pct",
+   "kind": "nullable",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "low"
+  },
+  {
+   "path": "backup",
+   "kind": "object",
+   "ops": [
+    "null",
+    "missing",
+    "empty_array"
+   ],
+   "severity": "high",
+   "note": "block"
+  },
+  {
+   "path": "backup.from",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "backup.until",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "backup.target_pct",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "backup.reachable",
+   "kind": "bool",
+   "ops": [
+    "null",
+    "missing",
+    "string"
+   ],
+   "severity": "low"
+  },
+  {
+   "path": "backup.grid_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "backup.grid_inr",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "backup.unmet_low_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "backup.reserve_cross_at",
+   "kind": "nullable",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "wash",
+   "kind": "object",
+   "ops": [
+    "null",
+    "missing",
+    "empty_array"
+   ],
+   "severity": "high",
+   "note": "block"
+  },
+  {
+   "path": "wash.wash_at",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "wash.effective_rain_at",
+   "kind": "nullable",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "wash.gain_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "wash.valued_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "wash.net_inr",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "wash.no_rain_net_inr",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "low"
+  },
+  {
+   "path": "wash.break_even_inr",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "shift",
+   "kind": "object",
+   "ops": [
+    "null",
+    "missing",
+    "empty_array"
+   ],
+   "severity": "high",
+   "note": "block"
+  },
+  {
+   "path": "shift.start",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "shift.end",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "shift.direct_kwh",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "shift.grid_savings_inr",
+   "kind": "nullable",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "shift.upper_bound_inr",
+   "kind": "number",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "action",
+   "kind": "object",
+   "ops": [
+    "null",
+    "missing",
+    "empty_array"
+   ],
+   "severity": "high",
+   "note": "block"
+  },
+  {
+   "path": "action.code",
+   "kind": "enum",
+   "ops": [
+    "unknown_enum",
+    "null",
+    "missing"
+   ],
+   "values": [
+    "LOAD_REDUCE",
+    "PRECHARGE_ADVISED",
+    "UNEXPLAINED_REPEAT",
+    "WASH_QUOTE",
+    "RAIN_WAIT",
+    "SHIFT_LOAD",
+    "NO_URGENT_ACTION",
+    "NEEDS_INPUT"
+   ],
+   "severity": "critical"
+  },
+  {
+   "path": "action.severity",
+   "kind": "enum",
+   "ops": [
+    "unknown_enum",
+    "null",
+    "missing"
+   ],
+   "values": [
+    "urgent",
+    "watch",
+    "info"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "brief",
+   "kind": "object",
+   "ops": [
+    "null",
+    "missing",
+    "empty_array"
+   ],
+   "severity": "high",
+   "note": "block"
+  },
+  {
+   "path": "brief.en",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "critical"
+  },
+  {
+   "path": "brief.hi",
+   "kind": "string",
+   "ops": [
+    "null",
+    "missing",
+    "empty_string"
+   ],
+   "severity": "critical"
+  },
+  {
+   "path": "brief.style",
+   "kind": "enum",
+   "ops": [
+    "unknown_enum",
+    "null",
+    "missing"
+   ],
+   "values": [
+    "fixed",
+    "nova_ids"
+   ],
+   "severity": "low"
+  },
+  {
+   "path": "evidence",
+   "kind": "object",
+   "ops": [
+    "null",
+    "missing",
+    "empty_array"
+   ],
+   "severity": "high",
+   "note": "block"
+  },
+  {
+   "path": "evidence.status",
+   "kind": "enum",
+   "ops": [
+    "unknown_enum",
+    "null",
+    "missing"
+   ],
+   "values": [
+    "saved",
+    "disabled",
+    "unavailable"
+   ],
+   "severity": "medium"
+  },
+  {
+   "path": "evidence.record_id",
+   "kind": "nullable",
+   "ops": [
+    "null",
+    "missing",
+    "string",
+    "huge",
+    "negative"
+   ],
+   "severity": "low"
+  },
+  {
+   "path": "warnings",
+   "kind": "enum",
+   "ops": [
+    "unknown_enum",
+    "null",
+    "missing"
+   ],
+   "values": [
+    "REPLAY",
+    "SIMULATED_TELEMETRY",
+    "ASSUMED_MOUNT",
+    "SOILING_UNKNOWN",
+    "SOILING_STATIC",
+    "PM_FORECAST_HELD",
+    "PARTIAL_HOUR_EXCLUDED",
+    "MISSING_WEATHER",
+    "UNMATCHED_REFERENCE",
+    "DEPOSIT_SENSITIVITY",
+    "INITIAL_SOC_BELOW_FLOOR",
+    "NO_CHARGE_WINDOW"
+   ],
+   "severity": "high"
+  }
+ ]
+}

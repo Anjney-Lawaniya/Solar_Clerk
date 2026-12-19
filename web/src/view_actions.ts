@@ -61,12 +61,14 @@ function text(node: Element, value: string): void {
 }
 
 function kwh(value: number): string {
+  if (!Number.isFinite(value)) return "n/a";
   const abs = Math.abs(value);
   const digits = abs >= 10 ? 1 : abs >= 1 ? 2 : 3;
   return `${value.toFixed(digits)} kWh`;
 }
 
 function rupees(value: number): string {
+  if (!Number.isFinite(value)) return "n/a";
   // en-IN formats a negative as "₹-149.86"; a reader wants the sign before the unit.
   const amount = new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -77,7 +79,26 @@ function rupees(value: number): string {
   return value < 0 ? `-${amount}` : amount;
 }
 
+/**
+ * The calendar day of a wire timestamp.
+ *
+ * `Date` rolls an impossible date forward (29 February 2023 becomes 1 March), which
+ * would silently move the run by a day, so the wire's own date is checked against a
+ * real calendar first. A day that cannot exist is printed as the wire wrote it and
+ * flagged, never as the next day.
+ */
 function day(value: string): string {
+  if (typeof value !== "string" || value === "") return "n/a";
+  const wireDay = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (wireDay !== null) {
+    const year = Number(wireDay[1]);
+    const month = Number(wireDay[2]);
+    const date = Number(wireDay[3]);
+    const probe = new Date(Date.UTC(year, month - 1, date));
+    const real = probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1
+      && probe.getUTCDate() === date;
+    if (!real) return `${wireDay[0]} (not a real date)`;
+  }
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
   return new Intl.DateTimeFormat("en-IN", {
@@ -89,6 +110,7 @@ function day(value: string): string {
 }
 
 function clock(value: string): string {
+  if (typeof value !== "string" || value === "") return "n/a";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
   return `${new Intl.DateTimeFormat("en-IN", {
@@ -116,6 +138,7 @@ function hour(value: string): number {
 }
 
 function shortDay(value: string): string {
+  if (typeof value !== "string" || value === "") return "n/a";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
   return new Intl.DateTimeFormat("en-IN", {
@@ -210,6 +233,7 @@ function svgEl<K extends keyof SVGElementTagNameMap>(
 }
 
 function niceMax(value: number): number {
+  if (!Number.isFinite(value)) return 1;
   const steps = [0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12];
   for (const step of steps) if (value <= step) return step;
   return Math.ceil(value);
@@ -244,20 +268,28 @@ function renderChart(result: RunResult | null): void {
     return;
   }
 
-  const peak = rows.reduce((most, row) => Math.max(most, row.nominal_kwh, row.low_kwh), 0);
+  // A wire number that is missing or not a number becomes 0 here rather than NaN:
+  // one NaN poisons the scale, every coordinate, and Chromium then rejects the
+  // attribute, which loses the whole series instead of one bar.
+  const finite = (value: number | null | undefined): number =>
+    typeof value === "number" && Number.isFinite(value) ? value : 0;
+  const peak = rows.reduce((most, row) => Math.max(most, finite(row.nominal_kwh),
+                                                  finite(row.low_kwh)), 0);
+  const wireTarget = result.backup === null ? null : result.backup.target_pct;
   const targetPct =
-    result.backup !== null && result.backup.target_pct !== null && result.backup.target_pct > 0
-      ? result.backup.target_pct
+    typeof wireTarget === "number" && Number.isFinite(wireTarget) && wireTarget > 0
+      ? wireTarget
       : null;
   const inputs: ChartInputs = { rows, maxKw: niceMax(peak), targetPct };
 
   const count = inputs.rows.length;
   const span = PLOT.right - PLOT.left;
   const x = (index: number): number => PLOT.left + (count === 1 ? span / 2 : (index * span) / (count - 1));
+  const scale = Number.isFinite(inputs.maxKw) && inputs.maxKw > 0 ? inputs.maxKw : 1;
   const yKw = (value: number): number =>
-    PLOT.bottom - (Math.max(0, value) / inputs.maxKw) * (PLOT.bottom - PLOT.top);
+    PLOT.bottom - (Math.max(0, finite(value)) / scale) * (PLOT.bottom - PLOT.top);
   const yPct = (value: number): number =>
-    PLOT.bottom - (Math.max(0, Math.min(100, value)) / 100) * (PLOT.bottom - PLOT.top);
+    PLOT.bottom - (Math.max(0, Math.min(100, finite(value))) / 100) * (PLOT.bottom - PLOT.top);
 
   // Horizontal grid: two energy steps and the reserve lines the SOC axis needs.
   for (const fraction of [0, 0.5, 1]) {
@@ -310,7 +342,10 @@ function renderChart(result: RunResult | null): void {
   if (firstRow !== undefined) {
     // Its own row under the day labels: a run that starts mid-evening puts this
     // label close to the first midnight, and one row for both ran them together.
-    label(PLOT.left, PLOT.bottom + 26, `from ${clock(firstRow.end)}`);
+    // Its own row, 17 units below the day labels: at 12 units the two rows' ink boxes
+    // overlap when the first midnight falls near the left edge (a run starting at
+    // 23:00 or 00:00), which is a collision a reader sees as smudged text.
+    label(PLOT.left, PLOT.bottom + 31, `from ${clock(firstRow.end)}`);
   }
 
   // Modelled energy: the area first, then the two lines.
@@ -369,7 +404,9 @@ function renderChart(result: RunResult | null): void {
   }
 
   const lastRow = inputs.rows[inputs.rows.length - 1];
-  const socEnd = lastRow?.soc_pct ?? null;
+  const socEnd = typeof lastRow?.soc_pct === "number" && Number.isFinite(lastRow.soc_pct)
+    ? lastRow.soc_pct
+    : null;
   desc.textContent = `72 hourly intervals from ${dayClock(inputs.rows[0]?.end ?? "")} to ${
     lastRow === undefined ? "" : dayClock(lastRow.end)
   }. Modelled energy peaks at ${peak.toFixed(2)} kWh in an hour. The stress path is 0.75 of the irradiance. Battery state ${
@@ -392,14 +429,17 @@ function backupSentences(backup: BackupBlock | null): Record<string, string> {
       reserve: "Not estimated",
     };
   }
+  // A target the wire did not carry is a stated gap, never "undefined%": the same
+  // guard the ledger's cells take, at the one place a bare number is interpolated.
+  const targetPct = backup.target_pct;
   const target =
-    backup.target_pct === null
+    typeof targetPct !== "number" || !Number.isFinite(targetPct)
       ? backup.reachable
         ? "No target needed"
         : "Not reachable on a full battery"
-      : backup.target_pct === 0
+      : targetPct === 0
         ? "No pre-charge needed tonight"
-        : `${backup.target_pct}%`;
+        : `${targetPct}%`;
   const grid =
     backup.grid_kwh === null
       ? "Not estimated"
@@ -474,7 +514,9 @@ function latestEligible(days: HistoryDay[]): HistoryDay | null {
  */
 function auditLine(result: RunResult | null): string {
   if (result === null) return "not loaded";
-  return `${result.run_id} · ${result.model_rev} · ${dayClock(result.as_of)}`;
+  return `${result.run_id} · ${result.model_rev || "model revision not reported"} · ${
+    dayClock(result.as_of)
+  }`;
 }
 
 /** How a wire source value reads to a person holding the printed sheet. */
@@ -501,7 +543,11 @@ function provenanceLine(result: RunResult | null): string {
   const onToday = isoDay(result.as_of) === todayIst();
   const when = onToday ? `Today, ${dayClock(result.as_of)}` : `Recorded ${dayClock(result.as_of)}`;
   const today = onToday ? "" : ` Today is ${day(new Date().toISOString())}.`;
-  return `${when}. Weather ${WEATHER_WORD[result.source.weather]}, readings ${TELEMETRY_WORD[result.source.telemetry]}.${today}`;
+  // The same fallback the header badge uses: a source the contract does not list, or
+  // a missing block, is "unknown" here rather than a throw on the printed sheet.
+  const weather = WEATHER_WORD[result.source?.weather as WeatherSource] ?? "unknown";
+  const telemetry = TELEMETRY_WORD[result.source?.telemetry as TelemetrySource] ?? "unknown";
+  return `${when}. Weather ${weather}, readings ${telemetry}.${today}`;
 }
 
 // --------------------------------------------------------------------------- //

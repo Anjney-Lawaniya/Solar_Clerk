@@ -1,0 +1,86 @@
+{
+  "generated_by": "qa/fixtures/s03, deterministic PIL render, seed 20261218",
+  "today_for_the_gate": "2026-12-18",
+  "fixtures": [
+    {
+      "id": "clean_table",
+      "file": "clean_table.png",
+      "bytes": 31051,
+      "sha256": "6ea0348c75f5c0403ce0f865c295050e496e9f36411f4500cd97909feae9cfef",
+      "width": 1000,
+      "height": 700
+    },
+    {
+      "id": "blank",
+      "file": "blank.png",
+      "bytes": 3129,
+      "sha256": "49719c3e60154bcd4ffd8169a24d925a1e153138f2ac359d10103075ec3c36c1",
+      "width": 1000,
+      "height": 700
+    },
+    {
+      "id": "very_dark",
+      "file": "very_dark.png",
+      "bytes": 234707,
+      "sha256": "3491c6a72f4cfc3347ab4bf4afac58f1b83629f11f94760bf83a1c84ed110442",
+      "width": 1000,
+      "height": 700
+    },
+    {
+      "id": "rotated_90",
+      "file": "rotated_90.png",
+      "bytes": 39603,
+      "sha256": "53763e290a9392e520ab394a9970c5ff6ec3c4064ac4473a8f60d168730856dd",
+      "width": 700,
+      "height": 1000
+    },
+    {
+      "id": "two_column_bill",
+      "file": "two_column_bill.png",
+      "bytes": 28042,
+      "sha256": "c27c80ba32d28ce8e9f1b67e221ff09d99edf4a3981434d8a980c6ae12273482",
+      "width": 1000,
+      "height": 700
+    },
+    {
+      "id": "handwritten_meter",
+      "file": "handwritten_meter.png",
+      "bytes": 17235,
+      "sha256": "7cc256e1829971af12823c93034001ac013b195b821dd2e3902f661abe5e9afe",
+      "width": 1000,
+      "height": 700
+    },
+    {
+      "id": "non_solar_photo",
+      "file": "non_solar_photo.png",
+      "bytes": 14264,
+      "sha256": "4f7a2357e6cc6da19114873bf73a80a452dc2e695a2978f6e723e878320e3d2f",
+      "width": 1000,
+      "height": 700
+    },
+    {
+      "id": "other_app",
+      "file": "other_app.png",
+      "bytes": 19065,
+      "sha256": "5299a377a7825e39da48020609f29185a6b6e83d21466e3a409b8141dcc3a1f5",
+      "width": 1000,
+      "height": 700
+    },
+    {
+      "id": "twelve_hour_clock",
+      "file": "twelve_hour_clock.png",
+      "bytes": 26108,
+      "sha256": "42a763ffda9d5963b8ad2e15b76424a43338983e64d713e2d7132b5d29a8f099",
+      "width": 1000,
+      "height": 700
+    },
+    {
+      "id": "kw_units",
+      "file": "kw_units.png",
+      "bytes": 23933,
+      "sha256": "5b29fbf18ae349285773c61070086f90890a3bca65c86c30afdc25474c01b63f",
+      "width": 1000,
+      "height": 700
+    }
+  ]
+}

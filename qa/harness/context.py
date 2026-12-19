@@ -12,7 +12,8 @@ NAMESPACE = uuid.UUID("0b5f7c31-9d4a-4e2b-8c66-71a2f0d3b9e4")
 
 class Ctx:
     def __init__(self, *, repo: Path, run_dir: Path, store_dir: Path, client: Client,
-                 python: str, run_id: str, log_dir: Path, host: str = "127.0.0.1"):
+                 python: str, run_id: str, log_dir: Path, host: str = "127.0.0.1",
+                 port: int = 0, backend=None):
         self.repo = Path(repo)
         self.run_dir = Path(run_dir)
         self.store_dir = Path(store_dir)
@@ -21,6 +22,12 @@ class Ctx:
         self.run_id = run_id
         self.log_dir = Path(log_dir)
         self.host = host
+        self.port = port
+        self.backend = backend
+        # Aliases, so a suite written against a slightly different name still runs.
+        self.http = client
+        self.base_url = "http://" + host + ":" + str(port)
+        self.out_dir = Path(run_dir)
         self.closers = []
         self._variant = None
         self._variant_error = None

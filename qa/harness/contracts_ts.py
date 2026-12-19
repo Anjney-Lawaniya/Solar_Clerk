@@ -42,13 +42,17 @@ class Contracts:
             if members:
                 self.unions[name] = members
         self.interfaces = {}
+        self.field_types = {}
         for name, body in _INTERFACE.findall(self.text):
-            fields = []
+            fields, types = [], {}
             for line in body.splitlines():
-                match = re.match(r"^  ([A-Za-z_]\w*)\??:", line)
+                match = re.match(r"^  ([A-Za-z_]\w*)\??:\s*(.+?)\s*$", line)
                 if match:
-                    fields.append(match.group(1))
+                    field = match.group(1)
+                    fields.append(field)
+                    types[field] = match.group(2).rstrip(";").strip()
             self.interfaces[name] = fields
+            self.field_types[name] = types
 
     def array(self, name: str) -> list:
         value = self.constants.get(name)
@@ -59,6 +63,18 @@ class Contracts:
 
     def fields(self, name: str) -> list:
         return list(self.interfaces.get(name) or [])
+
+    def field_type(self, interface: str, field: str) -> str:
+        return self.field_types.get(interface, {}).get(field, "")
+
+    def values_of(self, type_text: str) -> list:
+        """The string values a declared type allows, following one named union."""
+        text = (type_text or "").strip()
+        if not text:
+            return []
+        if text in self.unions:
+            return list(self.unions[text])
+        return [a or b for a, b in _STRING.findall(text)]
 
     def version(self):
         value = self.constants.get("CONTRACT_VERSION")

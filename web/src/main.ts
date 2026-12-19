@@ -727,7 +727,13 @@ async function submitImport(dataB64: string, mime: "image/jpeg", byteSize: numbe
       });
     }
   } catch (error) {
-    inputView.setImport({ kind: "error", message: describeError(error) });
+    if (error instanceof SolarClerkError && error.code === "LIMIT") {
+      // A spent AI budget answers 429 before any job exists, so it is shown with the
+      // same refusal wording as a refused job rather than as a broken upload.
+      inputView.setImport({ kind: "refused", reason: "LIMIT", deployment: CLOUD_DEPLOYMENT });
+    } else {
+      inputView.setImport({ kind: "error", message: describeError(error) });
+    }
   } finally {
     setBusy(false);
   }
