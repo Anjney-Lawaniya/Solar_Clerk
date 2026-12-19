@@ -283,6 +283,24 @@ def test_gate_refuses_bad_dates_and_a_broken_source_text():
                    "INVALID_SCHEMA")
 
 
+def test_gate_accepts_the_printed_row_and_still_refuses_a_date_alone():
+    """Both directions of the source_text cross-check, and the prompt that defines it.
+
+    The model used to return a correct table and be refused because source_text held
+    only the date. The prompt now asks for the whole printed row line; the gate itself
+    is unchanged, so a date alone or a value alone is still refused.
+    """
+    ready = gated(lambda c: c["rows"][0].update(source_text="2026-12-10 12.4 kWh"))
+    assert ready.status == ai_gate.REVIEW_REQUIRED and ready.reason is None
+    assert ready.rows[0] == {"date": "2026-12-10", "energy_kwh": 12.4}
+    assert refused(lambda: gated(lambda c: c["rows"][0].update(
+        source_text="2026-12-10")), "INVALID_SCHEMA")
+    assert refused(lambda: gated(lambda c: c["rows"][0].update(
+        source_text="12.4")), "INVALID_SCHEMA")
+    assert "source_text" in ai_gate.EXTRACTION_PROMPT
+    assert '"2024-01-11 10.5"' in ai_gate.EXTRACTION_PROMPT
+
+
 def test_gate_refuses_a_counter_reset_and_a_cumulative_gap():
     cumulative = {"kind": "table", "unit": "kWh", "meter": "ac_generation",
                   "mode": "cumulative", "header_text": "AC Generation meter (kWh)",

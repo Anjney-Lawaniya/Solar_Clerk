@@ -48,7 +48,7 @@ WORKER_HANDLER = "backend.import_worker.handler"
 WORKER_RUNTIME = "python3.12"
 WORKER_TIMEOUT_S, WORKER_MEMORY_MB = 30, 256
 GATE_REFUSED, REFUSED_ERROR = "GateRefused", "ImportNotReady"
-VERIFY_POLL_S, VERIFY_TIMEOUT_S = 2, 90
+VERIFY_POLL_S, VERIFY_TIMEOUT_S, VERIFY_SETTLE_S = 1, 60, 0.5
 VERIFY_PNG = base64.b64decode(   # a real 1x1 PNG: the gate sniffs the bytes it gets
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/"
     "q842iQAAAABJRU5ErkJggg==")
@@ -244,6 +244,44 @@ def ensure_worker(lam, role, archive, bucket, args) -> str:
     return arn
 
 
+def execution_history(sfn, execution_arn) -> list:
+    """Every page of the history, so a long run is never judged on its first page."""
+    events, token = [], None
+    while True:
+        page = sfn.get_execution_history(
+            executionArn=execution_arn, maxResults=1000,
+            **({"nextToken": token} if token else {}))
+        events.extend(page.get("events", []))
+        token = page.get("nextToken")
+        if not token:
+            return events
+
+
+def execution_facts(events) -> dict:
+    """Which states ran and which error ended the run, read from the history shape.
+
+    A ``GetExecutionHistory`` event has no ``type`` member: the kind of event is the
+    name of its one ``*EventDetails`` member, so ``stateEnteredEventDetails`` is a
+    StateEntered and ``lambdaFunctionFailedEventDetails`` is a LambdaFunctionFailed.
+    Matching on ``event["type"]`` therefore matched nothing and left every state list
+    empty even on a correct run, so the kind comes from the detail member's name.
+    """
+    facts = {"entered": [], "exited": [], "error": None}
+    for event in events:
+        key = next((name for name in event if name.endswith("EventDetails")), "")
+        details = event.get(key) if key else {}
+        if not isinstance(details, dict):
+            details = {}
+        kind = (key[:-len("EventDetails")] if key else str(event.get("type") or "")).lower()
+        if kind.endswith("stateentered"):
+            facts["entered"].append(details.get("name"))
+        elif kind.endswith("stateexited"):
+            facts["exited"].append(details.get("name"))
+        elif kind.endswith("taskfailed") or kind.endswith("lambdafunctionfailed"):
+            facts["error"] = details.get("error") or facts["error"]
+    return facts
+
+
 def await_execution(sfn, execution_arn) -> tuple:
     """Poll to a terminal status, then read which states ran and which error ended it."""
     deadline = time.time() + VERIFY_TIMEOUT_S
@@ -252,21 +290,14 @@ def await_execution(sfn, execution_arn) -> tuple:
         if detail.get("status") != "RUNNING":
             break
         if time.time() >= deadline:
-            raise SystemExit("verify: still RUNNING after " + str(VERIFY_TIMEOUT_S)
-                             + "s: " + execution_arn)
+            raise SystemExit("verify: the execution is still RUNNING after "
+                             + str(VERIFY_TIMEOUT_S) + "s, so the worker never returned; "
+                             "a correct refusal finishes in about 3s: " + execution_arn)
         time.sleep(VERIFY_POLL_S)
-    events = sfn.get_execution_history(executionArn=execution_arn,
-                                       maxResults=1000).get("events", [])
-    facts = {"entered": [], "exited": [], "error": None}
-    for event in events:
-        details = next((value for name, value in event.items()
-                        if name.endswith("EventDetails") and isinstance(value, dict)), {})
-        if event.get("type") == "stateEntered":
-            facts["entered"].append(details.get("name"))
-        elif event.get("type") == "stateExited":
-            facts["exited"].append(details.get("name"))
-        elif event.get("type") in ("TaskFailed", "LambdaFunctionFailed"):
-            facts["error"] = details.get("error") or facts["error"]
+    facts = execution_facts(execution_history(sfn, execution_arn))
+    if not facts["entered"]:      # a terminal status can land just before its last event
+        time.sleep(VERIFY_SETTLE_S)
+        facts = execution_facts(execution_history(sfn, execution_arn))
     return detail, facts
 
 
@@ -294,16 +325,21 @@ def verify_worker(s3, sfn, store, bucket, arn) -> None:
                           "dc_kwp": 3, "ac_kw": 3}, separators=(",", ":")))
     execution_arn = started["executionArn"]
     detail, facts = await_execution(sfn, execution_arn)
+    status, error = detail.get("status"), detail.get("error")
+    if status == "SUCCEEDED":
+        raise SystemExit("verify: the execution SUCCEEDED, so the gate let the import "
+                         "through instead of refusing it: " + execution_arn)
     if facts["error"] != GATE_REFUSED:
         raise SystemExit("verify: ExtractAndGate ended with " + str(facts["error"])
-                         + ", not " + GATE_REFUSED + ": " + execution_arn)
+                         + ", not " + GATE_REFUSED + " (entered " + str(facts["entered"])
+                         + "): " + execution_arn)
     if "ExtractAndGate" not in facts["exited"] or "Refused" not in facts["entered"]:
-        raise SystemExit("verify: the GateRefused catch did not reach Refused, states "
-                         + str(facts["entered"]) + ": " + execution_arn)
-    if detail.get("status") != "FAILED" or detail.get("error") != REFUSED_ERROR:
+        raise SystemExit("verify: the " + GATE_REFUSED + " catch did not reach Refused: "
+                         "entered " + str(facts["entered"]) + ", exited "
+                         + str(facts["exited"]) + ": " + execution_arn)
+    if status != "FAILED" or error != REFUSED_ERROR:
         raise SystemExit("verify: expected FAILED/" + REFUSED_ERROR + ", got "
-                         + str(detail.get("status")) + "/" + str(detail.get("error"))
-                         + ": " + execution_arn)
+                         + str(status) + "/" + str(error) + ": " + execution_arn)
     row = store.get_import(session, import_id)
     if row.get("status") != "REFUSED" or row.get("reason") != "AI_UNAVAILABLE":
         raise SystemExit("verify: the worker stored " + str(row.get("status")) + "/"
@@ -312,9 +348,8 @@ def verify_worker(s3, sfn, store, bucket, arn) -> None:
     if not object_gone(s3, bucket, key):
         raise SystemExit("verify: the staged image is still in S3: " + key)
     print("PASS verify worker deleted " + key + " in its finally block")
-    print("PASS verify step functions execution " + execution_arn + ": ExtractAndGate"
-          " -> Refused via the " + GATE_REFUSED + " catch, " + str(detail.get("status"))
-          + "/" + str(detail.get("error")))
+    print("PASS verify execution reached Refused via " + GATE_REFUSED + " (" + str(status)
+          + "/" + str(error) + ", " + execution_arn + ")")
 
 
 def object_gone(s3, bucket, key) -> bool:
@@ -371,6 +406,8 @@ def main(argv=None) -> int:
     endpoint = os.environ.get("AWS_ENDPOINT_URL") or (
         LOCALSTACK_URL if args.localstack else None)
     worker = args.worker_arn or (LOCALSTACK_WORKER if args.localstack else "")
+    if args.dry_run and not worker:        # a dry run needs the ASL, not a real ARN
+        worker = "arn:aws:lambda:" + args.region + ":<account>:function:" + WORKER_FUNCTION
     definition(worker)                     # parse the ASL before any AWS call
     if args.dry_run:
         print("dry run: " + ASL_PATH.name + " parses, worker " + worker)
@@ -414,6 +451,9 @@ def main(argv=None) -> int:
         if args.deploy_worker:
             print("PASS worker arn " + worker + " wired into " + STATE_MACHINE
                   + " (" + arn + ")")
+            print("note: `aws logs tail` shows " + WORKER_FUNCTION + " output only when "
+                  "LocalStack runs the logs service; the documented docker run starts all "
+                  "services, so keep logs in SERVICES if you trim the list")
         if args.verify:
             verify(s3, table, sfn, bucket, arn)
             if args.deploy_worker:
