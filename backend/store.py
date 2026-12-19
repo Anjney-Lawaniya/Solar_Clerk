@@ -19,7 +19,10 @@ boto3's default session, which knows nothing about that profile.
 
 Operations, exactly the section 5 set:
     append_evidence   conditional ``EV#<idempotency UUID>`` append-once write under
-                      ``SESSION#<uuid>``; a duplicate key keeps the first receipt.
+                      ``SESSION#<uuid>``; a duplicate key keeps the first receipt. The
+                      write, not only the read, is capped: one session reserves at
+                      most ``EVIDENCE_WRITES_MAX`` receipts in the TTL window, and a
+                      session invented by a stranger cannot append without limit.
     list_evidence     sorted read of one session's receipts, expiry filtered in code.
     create_import     ``IMP#<import_id>`` session item plus the ``IMPORT#<id>/OWNER``
                       pointer, 60 s processing deadline, 15 min TTL, sanitized rows
@@ -58,6 +61,8 @@ IMPORT_TTL_S = 15 * 60                # import job row
 IMPORT_DEADLINE_S = 60                # processing deadline from creation
 QUOTA_TTL_S = 2 * 24 * 3600           # per-day counter outlives its day
 EVIDENCE_QUERY_LIMIT = 20             # capped query, sufficient by design
+EVIDENCE_WRITES_MAX = 24              # receipts one session may save per TTL window
+EVIDENCE_COUNTER_SK = "EVIDENCE#COUNT"  # the session's reserved write units
 REVIEW_ROWS_MAX_BYTES = 2048          # compact UTF-8 JSON of the review rows
 MAX_SKEW_S = 0
 
@@ -649,13 +654,31 @@ class Store:
 
     def append_evidence(self, session_id: str, idempotency_key: str, record: dict,
                         *, ttl_s: int = EVIDENCE_TTL_S) -> dict:
-        """Conditional append-once write; a repeated key keeps the first receipt."""
+        """Conditional append-once write; a repeated key keeps the first receipt.
+
+        The write is capped per session as well as the read. The session is a bearer
+        capability anyone can invent, so without a cap a stranger appends one item
+        per request for as long as they keep asking; with it, a session holds at most
+        ``EVIDENCE_WRITES_MAX`` receipts in its TTL window and the next write is
+        refused with the contract's LIMIT code. The unit is reserved before the write
+        and given back when the write turns out to be a duplicate, so a repeated key
+        costs nothing.
+        """
         session_pk = f"SESSION#{require_uuid(session_id, 'X-Solar-Session')}"
         key = require_uuid(idempotency_key, "Idempotency-Key")
+        first = self._impl.read(session_pk, f"EV#{key}")
+        if first:
+            return {"created": False, "record_id": first.get("record_id"),
+                    "run_id": first.get("run_id")}
+        if self._impl.increment(session_pk, EVIDENCE_COUNTER_SK, EVIDENCE_WRITES_MAX,
+                                ttl_s) is None:
+            raise StoreError("LIMIT", "This session has saved the maximum of "
+                             + str(EVIDENCE_WRITES_MAX) + " receipts for today.")
         item = evidence_record(record, session_pk=session_pk, key=key,
                                recorded_at=self._now(), ttl_s=ttl_s)
         if self._impl.put_new(item):
             return {"created": True, "record_id": item["record_id"], "run_id": item["run_id"]}
+        self._refund(session_pk, EVIDENCE_COUNTER_SK)
         existing = self._impl.read(session_pk, f"EV#{key}") or item
         return {"created": False, "record_id": existing.get("record_id"),
                 "run_id": existing.get("run_id")}

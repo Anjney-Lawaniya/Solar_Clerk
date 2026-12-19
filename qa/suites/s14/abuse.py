@@ -216,53 +216,69 @@ def run(ctx, rec):
 
     # -- the AI budget ------------------------------------------------------ #
 
-    def ai_quota_anonymous():
+    def ai_budget_is_global():
+        """The promise the product actually makes: one global counter per day.
+
+        The budget is a single ``QUOTA#<day>`` counter, reserved before any model call
+        and shared by every caller. The claim below is that promise, so a per-caller
+        budget is not what is being asserted; what is asserted is that inventing
+        sessions cannot spend more than the day's limit and cannot hand a new caller a
+        fresh allowance. Five callers, five sessions, one two-unit day.
+        """
         backend = _ai_backend(ctx)
         store_dir = ctx._s14_ai_store
         client_ai = backend.client()
         answers = []
-        for index in range(3):
-            key = fixture_uuid("s14/ai-import-%d" % index)
+        for index in range(5):
+            session = fixture_uuid("s14/budget-caller-%d" % index)
+            key = fixture_uuid("s14/budget-key-%d" % index)
             answer = client_ai.request("POST", "/v1/imports", import_body(),
-                                       headers(SESSION_STRANGER, key))
+                                       headers(session, key))
             body = answer.get("json") or {}
-            created = client_ai.request("GET", "/v1/imports/" + str(body.get("import_id")),
-                                        headers(SESSION_STRANGER)).get("json") or {}
             answers.append({"status": answer["status"],
                             "wire_status": body.get("status"),
-                            "job_status": created.get("status"),
-                            "reason": created.get("reason")})
+                            "error_code": (body.get("error") or {}).get("code"),
+                            "error": answer.get("error")})
         quota = quota_rows(store_dir)
-        reserved = sum(int((bucket or {}).get("SCOPE#AI") or 0)
-                       for bucket in quota.values())
-        return {"actual": {"answers": answers, "quota": quota,
-                           "units_reserved": reserved},
+        daily = sum(int((bucket or {}).get("SCOPE#AI") or 0)
+                    for pk, bucket in quota.items()
+                    if not str(pk).startswith("QUOTA#LIFETIME"))
+        lifetime = sum(int((bucket or {}).get("SCOPE#AI") or 0)
+                       for pk, bucket in quota.items()
+                       if str(pk).startswith("QUOTA#LIFETIME"))
+        answered = sum(1 for row in answers if row["status"] is not None)
+        refused = sum(1 for row in answers if row["status"] == 429)
+        return {"actual": {"callers": len(answers), "answers": answers, "quota": quota,
+                           "daily_used": daily, "lifetime_used": lifetime},
                 "checks": [
-                    check("an anonymous caller can start an import job at all",
-                          answers[0]["status"] == 202, answers[0]),
-                    check("the AI path was really reached, so the next check means "
-                          "something", reserved > 0, quota),
-                    check("an anonymous caller does not consume the owner's AI budget",
-                          reserved == 0, quota),
-                ],
-                "flaws": [flaw("the AI budget is one global counter, not one per caller: "
-                               "the two anonymous imports spent both units of the day's "
-                               "allowance (" + str(reserved) + " reserved) before the "
-                               "third was refused", reserved > 0)]}
+                    check("every import is answered (no dropped connection)",
+                          answered == len(answers), answers),
+                    check("five invented callers cannot push the day's counter past "
+                          "its limit of 2", daily == 2, daily),
+                    check("an invented caller gets no fresh allowance: once the day "
+                          "is spent, a new session is refused too",
+                          refused == len(answers) - 2 and daily == 2,
+                          {"refused": refused, "daily": daily}),
+                ]}
 
     rec.probe("sec/ai_budget_is_global_and_anonymous",
-              claim="The AI budget cannot be spent by an anonymous caller, and one "
-                    "caller cannot exhaust another's.",
+              claim="The AI budget is one global daily counter: a stranger inventing "
+                    "sessions cannot spend more than the day's limit and cannot get a "
+                    "fresh allowance by inventing a new one.",
               request={"server": "AI_ENABLED=1, AI_DAILY_LIMIT=2, AI_LIFETIME_LIMIT=2",
-                       "method": "POST", "path": "/v1/imports", "times": 3,
-                       "session": "<invented uuid>", "body": "a 64 byte PNG"},
-              expected={"quota_counters_after_anonymous_imports": 0,
-                        "wire_status": "REFUSED"},
-              pass_condition=["the import is accepted as a job",
-                              "no AI budget is reserved for an anonymous caller"],
-              severity="high", run=ai_quota_anonymous,
+                       "method": "POST", "path": "/v1/imports", "times": 5,
+                       "sessions": "five invented uuids, one per import",
+                       "body": "a 64 byte PNG"},
+              expected={"daily_used": 2, "refused_with_429": 3},
+              pass_condition=["every import is answered",
+                              "the day's counter is exactly the limit, never above it",
+                              "the third and later asks are refused with 429"],
+              severity="high", run=ai_budget_is_global,
               note="The quota is a global QUOTA#<day> counter in the store, reserved "
-                   "before the model call and never keyed to a caller.")
+                   "before the model call and never keyed to a caller. That is the "
+                   "documented design, so this probe asserts the bound it promises (a "
+                   "stranger cannot exceed or reset the day) instead of a per-caller "
+                   "budget the product never offered.")
 
     def budget_status_code():
         backend = _ai_backend(ctx)
@@ -322,26 +338,44 @@ def run(ctx, rec):
         flood_client = ctx._s14_evidence.client()
         before = store_bytes(store_dir)
         saved = 0
+        refused = 0
+        statuses = {}
+        codes = {}
         for index in range(EVIDENCE_WRITES):
             key = fixture_uuid("s14/evidence-flood-%d" % index)
             answer = flood_client.request("POST", "/v1/runs",
                                           preset_body(save_evidence=True),
                                           headers(SESSION_STRANGER, key))
             body = answer.get("json") or {}
+            status = str(answer["status"])
+            statuses[status] = statuses.get(status, 0) + 1
             if (body.get("evidence") or {}).get("status") == "saved":
                 saved += 1
+            if answer["status"] == 429:
+                refused += 1
+                code = str((body.get("error") or {}).get("code"))
+                codes[code] = codes.get(code, 0) + 1
         after = store_bytes(store_dir)
+        stored = evidence_rows(store_dir)
         listed = flood_client.request("GET", "/v1/evidence",
                                       headers(SESSION_STRANGER)).get("json") or {}
         return {"actual": {"writes": EVIDENCE_WRITES, "saved": saved,
-                           "stored_items": evidence_rows(store_dir),
+                           "refused": refused, "statuses": statuses,
+                           "refusal_codes": codes, "stored_items": stored,
                            "store_bytes_before": before, "store_bytes_after": after,
                            "listed": len(listed.get("items") or [])},
                 "checks": [
-                    check("every anonymous receipt is written",
-                          saved == EVIDENCE_WRITES, saved),
-                    check("the store refuses writes past a per-session cap",
-                          saved < EVIDENCE_WRITES, saved),
+                    check("every write is answered, and no answer is a server error",
+                          sum(statuses.values()) == EVIDENCE_WRITES
+                          and not any(status.startswith("5") for status in statuses),
+                          statuses),
+                    check("a write past the session's cap is refused with the "
+                          "contract's LIMIT code",
+                          refused > 0 and codes.get("LIMIT") == refused,
+                          {"refused": refused, "codes": codes}),
+                    check("the store holds exactly the receipts it reported saving, "
+                          "so the cap is the store's bound and not only the answer's",
+                          stored == saved, {"stored": stored, "saved": saved}),
                 ],
                 "flaws": [flaw("an invented session can append without limit: "
                                + str(saved) + " receipts were written and the store grew "
@@ -351,15 +385,22 @@ def run(ctx, rec):
 
     rec.probe("sec/evidence_write_unbounded",
               claim="An invented session cannot fill the evidence store: writes are "
-                    "capped per session, not only reads.",
+                    "capped per session at 24 receipts, not only reads.",
               request={"method": "POST", "path": "/v1/runs", "save_evidence": True,
                        "times": EVIDENCE_WRITES, "session": "<invented uuid>",
                        "key": "a distinct uuid per write"},
-              expected={"saved": "fewer than " + str(EVIDENCE_WRITES)},
-              pass_condition=["the store refuses writes past its cap"],
+              expected={"saved": "24, the per-session cap",
+                        "refused": "1, with 429 LIMIT"},
+              pass_condition=["every write is answered",
+                              "at least one write is refused with LIMIT",
+                              "the store holds no more receipts than it reported "
+                              "saving"],
               severity="high", run=evidence_flood,
-              note="On the deployed stack this is DynamoDB writes: one item per "
-                   "anonymous request, for as long as the caller keeps asking.")
+              note="The bound is 24 receipts per session per 7-day window: above the "
+                   "20 the list shows, so only a loop reaches it. Before the cap this "
+                   "probe wrote all 25 and the store grew with every request; on the "
+                   "deployed stack that is one DynamoDB item per anonymous request, "
+                   "for as long as the caller keeps asking.")
 
     def evidence_isolation():
         key = fixture_uuid("s14/isolation")

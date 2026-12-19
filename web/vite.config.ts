@@ -28,10 +28,43 @@ function runtimeEnv(values: Record<string, string>): Plugin {
   };
 }
 
+/** The API origin the page's Content-Security-Policy allows by default. */
+const DEPLOYED_API = "https://pixolm0ztg.execute-api.ap-southeast-2.amazonaws.com";
+
+/**
+ * Keep the policy's connect-src in step with the API the bundle is built against.
+ *
+ * index.html carries the deployed origin, which is what the published page needs. A
+ * build that points somewhere else (a local Plan B server, the QA harness) would
+ * otherwise ship a page whose policy forbids the very API its bundle calls, and every
+ * request would be refused by the browser before it left. Rewriting the one origin at
+ * build time is what lets the policy be tested against a real page instead of only
+ * being read.
+ */
+function policyOrigin(values: Record<string, string>): Plugin {
+  const raw = (values.VITE_API_BASE_URL ?? "").trim();
+  let origin = DEPLOYED_API;
+  if (raw) {
+    try {
+      origin = new URL(raw).origin;
+    } catch {
+      origin = DEPLOYED_API;
+    }
+  }
+  return {
+    name: "solar-clerk-csp-api-origin",
+    transformIndexHtml(html) {
+      const wanted = "connect-src 'self' " + DEPLOYED_API;
+      if (origin === DEPLOYED_API || !html.includes(wanted)) return html;
+      return html.replace(wanted, "connect-src 'self' " + origin);
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const values = loadEnv(mode, process.cwd(), "VITE_");
   return {
     base: "./",
-    plugins: [runtimeEnv(values)],
+    plugins: [runtimeEnv(values), policyOrigin(values)],
   };
 });

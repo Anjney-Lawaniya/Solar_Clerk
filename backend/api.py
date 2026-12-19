@@ -41,7 +41,16 @@ Wire shape. The Lambda reads a payload format 2.0 event: ``rawPath`` for the rou
 ``requestContext.http.method`` for the verb, and a base64 body when ``isBase64Encoded``
 is true, which is how a screenshot or CSV POST arrives. ``handler`` is the single exit
 for every response, so the three known origins get CORS on the preflight, on success
-and on each error, and an unknown origin gets no allow header at all.
+and on each error, and an unknown origin gets no allow header at all. The same exit
+stamps the three fixed security headers on every answer, whatever its status.
+
+Cost. A public URL that asks for no credential is an open tap, so the two work-doing
+routes spend a per-caller allowance (a burst of 30, then two a second) and the address
+behind them spends a second, larger one; a spent allowance is a 429 in the v1 LIMIT
+shape.
+Cheap reads are never counted and a refusal is refunded, so the limit tracks work
+done, not requests sent, and a page that is polling or a client fixing a bad body is
+never throttled.
 
 Standard library only. boto3 is imported inside the Step Functions branch.
 """
@@ -54,6 +63,7 @@ import hashlib
 import json
 import os
 import sys
+import threading
 import time
 import uuid
 from datetime import date, datetime, timezone
@@ -88,6 +98,30 @@ ALLOW_METHODS = "GET, POST, OPTIONS"
 MAX_BODY_BYTES = 2 * 1024 * 1024
 STATUS_BY_CODE = {"BAD_REQUEST": 400, "NOT_FOUND": 404, "TOO_LARGE": 413,
                   "LIMIT": 429, "UNAVAILABLE": 503}
+# Every answer carries these, the preflight and each error included: the API is JSON,
+# so a browser may not sniff it into something else, the caller's path may not follow
+# the link out, and no page may frame it. Set once in ``handler`` so a new route
+# cannot be added without them.
+SECURITY_HEADERS = (("X-Content-Type-Options", "nosniff"),
+                    ("Referrer-Policy", "no-referrer"),
+                    ("X-Frame-Options", "DENY"))
+# A caller's allowance, spent by the two routes that do real work: "runs" computes the
+# whole ledger and "imports" reads an image. Health, a job's status and the receipt
+# list cost nothing to answer, so they are never counted and a page that is polling is
+# never throttled. The allowance is a burst of 30 back-to-back requests and then two a
+# second, which is far above a person clicking and far below a loop; the address behind
+# the caller gets its own, larger allowance so that inventing sessions cannot multiply
+# a caller's share. Both are per process: nothing here is written to the store, because
+# a refused request must not cost a DynamoDB write, and on the deployed stack the
+# container plus the gateway's own stage throttle are the outer bounds.
+RATE_LIMIT_BURST = 30
+RATE_LIMIT_REFILL = 2.0
+RATE_LIMIT_ADDRESS_BURST = 60
+RATE_LIMIT_ADDRESS_REFILL = 4.0
+RATE_LIMIT_TRACKED = 4096          # callers remembered at once, oldest evicted
+RATE_LIMIT_MESSAGE = ("Too many requests from this caller. A run or an import may "
+                      "burst " + str(RATE_LIMIT_BURST) + " at a time and sustain "
+                      + str(int(RATE_LIMIT_REFILL)) + " a second; try again shortly.")
 RESULT_KEYS = ("v", "run_id", "model_rev", "as_of", "source", "history_days",
                "forecast", "backup", "wash", "shift", "action", "brief", "evidence",
                "warnings")
@@ -225,12 +259,23 @@ def _request(event) -> tuple:
     return method, path, headers, body
 
 
-def _body_json(body) -> dict:
-    size = 0 if body is None else (
-        len(body) if isinstance(body, (bytes, bytearray))
-        else len(str(body).encode("utf-8", "replace")))
-    if size > MAX_BODY_BYTES:
+def _body_size(body) -> int:
+    """The size of a body in bytes, whether it arrived as text or as bytes."""
+    if body is None:
+        return 0
+    if isinstance(body, (bytes, bytearray)):
+        return len(body)
+    return len(str(body).encode("utf-8", "replace"))
+
+
+def _refuse_oversize(body) -> None:
+    """A body over the cap is refused before it is parsed and before any allowance."""
+    if _body_size(body) > MAX_BODY_BYTES:
         raise ContractError("TOO_LARGE", "body", "Request body is larger than 2 MiB.")
+
+
+def _body_json(body) -> dict:
+    _refuse_oversize(body)
     if body is None or (isinstance(body, str) and not body.strip()):
         raise ApiError("BAD_REQUEST", "Expected a JSON body.", "body")
     if isinstance(body, (bytes, bytearray)):
@@ -285,23 +330,151 @@ def health_payload() -> dict:
             "evidence_enabled": evidence_enabled()}
 
 
+def _with_security_headers(response) -> dict:
+    """Attach the fixed security headers to one response, whatever its status."""
+    merged = dict(response.get("headers") or {})
+    for name, value in SECURITY_HEADERS:
+        merged[name] = value
+    response["headers"] = merged
+    return response
+
+
 def handler(event, context=None):
-    """HTTP API v2 Lambda entry point; every path returns through _with_cors."""
+    """HTTP API v2 Lambda entry point.
+
+    Every path returns through ``_with_cors`` and then ``_with_security_headers``: one
+    exit, so a 200, a 400, a 404, a 413, a 429, a 503, the OPTIONS preflight and the
+    unknown-route answer all carry the same CORS behaviour, the same envelope and the
+    same security headers.
+    """
     headers = _headers(event)
     try:
-        return _with_cors(_dispatch(event, context), headers)
+        response = _with_cors(_dispatch(event, context), headers)
     except ApiError as error:
-        return _with_cors(_json(STATUS_BY_CODE[error.code], error.to_envelope()), headers)
+        response = _with_cors(_json(STATUS_BY_CODE[error.code], error.to_envelope()),
+                              headers)
     except ContractError as error:
-        return _with_cors(_json(STATUS_BY_CODE[error.code], error.to_envelope()), headers)
+        response = _with_cors(_json(STATUS_BY_CODE[error.code], error.to_envelope()),
+                              headers)
     except StoreError as error:
-        return _with_cors(_json(STATUS_BY_CODE[error.code], error.to_envelope()), headers)
+        response = _with_cors(_json(STATUS_BY_CODE[error.code], error.to_envelope()),
+                              headers)
     except weather.WeatherError as error:
-        return _with_cors(
+        response = _with_cors(
             _json(STATUS_BY_CODE.get(error.code, 503), error.to_envelope()), headers)
     except Exception:  # never let provider text or a traceback reach the client
-        return _with_cors(_json(503, ApiError(
+        response = _with_cors(_json(503, ApiError(
             "UNAVAILABLE", "The request could not be completed.").to_envelope()), headers)
+    return _with_security_headers(response)
+
+
+class _Allowance:
+    """A token bucket: a burst of ``burst``, then ``refill`` units a second.
+
+    One bucket per caller, held in this process. A bucket is created on the caller's
+    first request and evicted oldest-first once ``RATE_LIMIT_TRACKED`` callers are
+    remembered, so a caller inventing a million keys cannot grow this dictionary into
+    a memory problem. Nothing is written to the store: a refusal costs no write, and
+    the numbers are per process by design (one container on the deployed function,
+    one process on the local server).
+    """
+
+    def __init__(self, burst, refill):
+        self.burst, self.refill = float(burst), float(refill)
+        self._lock = threading.Lock()
+        self._tokens = {}
+
+    def _prune(self, now):
+        if len(self._tokens) <= RATE_LIMIT_TRACKED:
+            return
+        ordered = sorted(self._tokens.items(), key=lambda item: item[1][1])
+        for key, _ in ordered[:len(ordered) - RATE_LIMIT_TRACKED // 2]:
+            self._tokens.pop(key, None)
+
+    def acquire(self, key):
+        """Take one unit for ``key``, or return False when its allowance is spent."""
+        now = time.monotonic()
+        with self._lock:
+            self._prune(now)
+            tokens, stamp = self._tokens.get(key, (self.burst, now))
+            tokens = min(self.burst, tokens + (now - stamp) * self.refill)
+            if tokens < 1.0:
+                self._tokens[key] = (tokens, now)
+                return False
+            self._tokens[key] = (tokens - 1.0, now)
+            return True
+
+    def refund(self, key):
+        """Give one unit back: a refused request did no work and costs nothing."""
+        now = time.monotonic()
+        with self._lock:
+            tokens, stamp = self._tokens.get(key, (self.burst, now))
+            self._tokens[key] = (min(self.burst, tokens + 1.0), now)
+
+
+_CALLER_ALLOWANCE = _Allowance(RATE_LIMIT_BURST, RATE_LIMIT_REFILL)
+_ADDRESS_ALLOWANCE = _Allowance(RATE_LIMIT_ADDRESS_BURST, RATE_LIMIT_ADDRESS_REFILL)
+
+
+def _address(event) -> str:
+    """The caller's address as the platform reports it, never from a client header."""
+    context = event.get("requestContext") if isinstance(event, dict) else None
+    http = (context or {}).get("http") or {}
+    return str(http.get("sourceIp") or "unknown")
+
+
+def _charge(event, headers) -> list:
+    """Charge the caller's allowance and the address's, or charge nothing.
+
+    The session is the caller when there is one, so one browser cannot use up
+    another's share; the address is charged as well, so inventing sessions does not
+    multiply the allowance. Both must have a unit, and a failure to get the second
+    gives the first back.
+    """
+    address = _address(event)
+    session = headers.get("x-solar-session")
+    caller_key = ("session:" + str(session)) if session else ("address:" + address)
+    taken = []
+    if not _CALLER_ALLOWANCE.acquire(caller_key):
+        return []
+    taken.append((_CALLER_ALLOWANCE, caller_key))
+    if not _ADDRESS_ALLOWANCE.acquire("address:" + address):
+        _release(taken)
+        return []
+    taken.append((_ADDRESS_ALLOWANCE, "address:" + address))
+    return taken
+
+
+def _release(taken) -> None:
+    for allowance, key in taken or ():
+        allowance.refund(key)
+
+
+def _within_allowance(event, headers, body, route) -> dict:
+    """Run one work-doing route inside the caller's allowance.
+
+    Order matters twice. The size refusal comes first, so a body over the cap is
+    refused 413 without being parsed and without spending a unit, which is why the
+    size probes keep their answer when the allowance is spent. The unit is given back
+    whenever the answer is not a success, so the limit measures work done rather than
+    requests sent: a caller fixing a malformed body is never locked out by their own
+    mistakes.
+    """
+    _refuse_oversize(body)
+    taken = _charge(event, headers)
+    if not taken:
+        raise ApiError("LIMIT", RATE_LIMIT_MESSAGE)
+    try:
+        if route == "runs":
+            response = _runs(_body_json(body), headers)
+        else:
+            response = _imports(_body_json(body), headers)
+    except BaseException:
+        _release(taken)
+        raise
+    if int(response.get("statusCode") or 500) >= 300:
+        _release(taken)
+    return response
 
 
 def _dispatch(event, context=None) -> dict:
@@ -315,9 +488,9 @@ def _dispatch(event, context=None) -> dict:
     if method == "GET" and route == "health" and len(parts) == 2:
         return _json(200, health_payload())
     if method == "POST" and route == "runs" and len(parts) == 2:
-        return _runs(_body_json(body), headers)
+        return _within_allowance(event, headers, body, "runs")
     if method == "POST" and route == "imports" and len(parts) == 2:
-        return _imports(_body_json(body), headers)
+        return _within_allowance(event, headers, body, "imports")
     if method == "GET" and route == "imports" and len(parts) == 3:
         return _import_status(parts[2], headers)
     if method == "GET" and route == "evidence" and len(parts) == 2:
@@ -735,7 +908,12 @@ def _save_evidence(result, request, digest, store, session, key) -> dict:
     }
     try:
         written = store.append_evidence(session, key, record)
-    except StoreError:
+    except StoreError as error:
+        if error.code == "LIMIT":
+            # The session has saved all the receipts it may; that is the caller's
+            # answer to hear, in the contract's own LIMIT shape, not a silent
+            # "unavailable" that reads like a store outage.
+            raise ApiError("LIMIT", error.message) from None
         return {"status": "unavailable", "record_id": None}
     if not written.get("created") and written.get("run_id") != result["run_id"]:
         # A repeated key with different input: keep the first receipt, attach nothing.

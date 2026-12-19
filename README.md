@@ -172,7 +172,7 @@ number it printed. Nothing in this table is an estimate.
 | --- | --- |
 | `py -3.12 tests/test_physics.py` and the other four files | 112 tests pass: 13 physics, 29 planner and attribution, 55 gate and API, 8 Strands image, 7 contract gaps |
 | `py -3.12 -m backend.api --selfcheck` | 34 API checks pass, with every proxy pointed at a dead port, so no AWS and no network |
-| `py -3.12 scripts/deploy.py --dry-run` | archive 96,848 bytes, 5,552 bytes of headroom under the 100 KB gate |
+| `py -3.12 scripts/deploy.py --dry-run` | archive 99,803 bytes, 2,597 bytes of headroom under the 100 KB gate |
 | print to PDF of the installer sheet | one A4 page (measured through a headless browser print of the built page) |
 | `npm ci` then `npm run build` | builds in under a second, 52 KB of JavaScript and 27 KB of CSS, assets referenced relatively so the page works from `/Solar_Clerk/` |
 | `py -3.12 -m backend.api --emit-replay web/public/replay.json` | reproduces the committed replay byte for byte, 22,169 bytes, `run_a1d8d893f3b4` |
@@ -200,15 +200,18 @@ What it means, stated here so nobody has to find it themselves:
 - **The API is public and unauthenticated.** `X-Solar-Session` and `Idempotency-Key`
   are UUIDs the caller invents. They isolate one browser's receipts from another's;
   they are not credentials and they prove nothing about who is calling.
-- **There is no rate limit.** Nothing in `backend/api.py` counts requests. A loop can
-  run the full ledger as fast as the server answers, which on the deployed stack is one
-  Lambda invocation per request.
+- **The rate limit is an allowance, not a login.** A run or an import spends one unit:
+  a caller may burst 30 and then sustain two a second, and the address behind them
+  carries a second, larger allowance. A refusal is refunded and cheap reads are never
+  counted, so the limit tracks work done. The state is per process, so the deployed
+  stack's real ceiling is the gateway's stage throttle.
 - **The AI path is off on the deployment.** `ai_enabled` is false, so no request can
   reach Bedrock and no token is billed. If it were on, the only limit would be a global
   daily budget of 66 calls and a lifetime budget of 200, and that budget is not keyed to
   a caller: the first 66 requests of the day spend it, whoever sends them.
-- **The evidence store is append only and open.** Any invented session can write a
-  receipt, and writes are not capped per session; only the read is capped at 20.
+- **The evidence store is append only, and writes are capped.** Any invented session
+  can write a receipt, but a session holds at most 24 in its 7-day window and the next
+  write is refused with `LIMIT`; the list shows the 20 newest.
 - **The upload path is bounded by the contract.** 1 MiB decoded, 14 rows, PNG or JPEG,
   magic bytes sniffed before the declared type is trusted. A body larger than that is
   still read into memory before the contract sees it, so the cap protects the planner,
@@ -216,9 +219,10 @@ What it means, stated here so nobody has to find it themselves:
 - **No secret is in the page or the history.** The built bundle carries no key, the
   code has no `eval` and no `innerHTML`, and the git history holds only the LocalStack
   dummy credentials from the bootstrap examples.
-- **The page has no Content-Security-Policy.** GitHub Pages cannot send one, so the
-  defence against injected script is that the page fills its panels with `textContent`
-  and never builds markup from a string.
+- **The page carries a Content-Security-Policy in a meta tag.** GitHub Pages sends no
+  headers, so it cannot be a response header, and `frame-ancestors` is ignored in a meta
+  tag, so the page still cannot forbid framing. Every API response does carry
+  `X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options`, errors included.
 
 ## Data and formula provenance
 
