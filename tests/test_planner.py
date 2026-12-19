@@ -682,6 +682,44 @@ def test_outage_window_and_target_enumeration():
     assert "reduce load or arrange backup" in impossible.notes
 
 
+def test_outage_inside_the_block_uses_the_state_now():
+    """Inside the block no whole hour is left to charge in.
+
+    The state at onset is then the state now, so a battery that already carries the
+    rest of the block must still report a target. Before this, every evening run
+    reported an unreachable target whatever the battery held, because the target
+    enumeration asked for a pre-charge window that no longer existed.
+    """
+    normalized = normal_day(start=ist(2026, 12, 18, 0, 0), count=72, peak=520.0)
+    rows = planner.build_forecast(
+        normalized.hours,
+        attribution.plant_from_site(SITE),
+        attribution.geometry_from_site(SITE),
+        clock=ist(2026, 12, 18, 21, 30),
+        count=36,
+    )
+    clock = ist(2026, 12, 18, 21, 30)
+    assert planner.outage_window(clock) == (ist(2026, 12, 18, 22, 0), ist(2026, 12, 19, 6, 0))
+
+    held = planner.BatterySpec(5.0, 90.0, 20.0, 30.0, 2.0, 2.0, 0.95, 0.95, True)
+    plan = planner.plan_outage(rows, held, NIGHT_LOAD, clock=clock, tariff_inr_kwh=8.0)
+    assert plan is not None
+    assert plan.reachable is True
+    assert plan.target_pct is not None
+    assert plan.grid_kwh == 0.0
+    assert plan.soc_at_onset_pct == 90.0
+
+    # Nothing is invented for a battery that cannot carry the block.
+    thin = planner.BatterySpec(0.5, 90.0, 20.0, 30.0, 2.0, 2.0, 0.95, 0.95, True)
+    short = planner.plan_outage(rows, thin, NIGHT_LOAD, clock=clock)
+    assert short is not None and short.reachable is False and short.target_pct is None
+
+    # And with no window at all, the target question is only about the state held.
+    no_window = planner.plan_precharge(held, (), clock + timedelta(hours=1), 80)
+    assert no_window.reachable is True and no_window.grid_kwh == 0.0
+    assert planner.plan_precharge(held, (), clock + timedelta(hours=1), 95).reachable is False
+
+
 # --------------------------------------------------------------------------- #
 # Load shift
 # --------------------------------------------------------------------------- #

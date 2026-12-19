@@ -308,7 +308,9 @@ function renderChart(result: RunResult | null): void {
   }
   const firstRow = inputs.rows[0];
   if (firstRow !== undefined) {
-    label(PLOT.left, PLOT.bottom + 14, `from ${clock(firstRow.end)}`);
+    // Its own row under the day labels: a run that starts mid-evening puts this
+    // label close to the first midnight, and one row for both ran them together.
+    label(PLOT.left, PLOT.bottom + 26, `from ${clock(firstRow.end)}`);
   }
 
   // Modelled energy: the area first, then the two lines.

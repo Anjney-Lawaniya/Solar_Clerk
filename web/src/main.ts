@@ -11,10 +11,12 @@
  * error is the backend answering, and it is shown as an error instead of being
  * papered over with a different run.
  *
- * A custom run sends the caller's own readings with the site block below and no
- * battery, appliance or soiling model. Those blocks are nullable in the contract, and
- * sending them as null is what keeps a preset's 7 kWh battery out of a stranger's
- * ledger: the panels that need one then say so.
+ * A custom run sends the caller's own readings with the site block below, completed
+ * with the declared demo plant further down: a CSV carries generation and nothing
+ * else, and this build is a demo, so the battery, the appliance load and the dust
+ * scenario are declared rather than left null. The page says which values those are
+ * in one line inside Data info. A live run still carries none of them, because a
+ * live run has no measured day behind it and the contract has no place for them.
  *
  * Location. Nothing is asked of the browser on load. The visitor presses the location
  * button, and only then does this module call `getCurrentPosition`, resolve the
@@ -37,9 +39,11 @@ import {
   submitRunOrReplay,
 } from "./contracts";
 import type {
+  BatteryBlock,
   CustomRunRequest,
   EvidenceItem,
   LiveRunRequest,
+  LoadBlock,
   PresetId,
   PresetRunRequest,
   ReadingRow,
@@ -47,6 +51,7 @@ import type {
   RunRequest,
   RunResult,
   SiteBlock,
+  SoilBlock,
 } from "./contracts";
 import { mountInputWhy } from "./view_input_why";
 import type { InputEvent, SiteRatings } from "./view_input_why";
@@ -72,9 +77,52 @@ const SITE_PROFILE = {
 /** The sentence the page ships with: the pinned Delhi demo geometry. */
 const DEFAULT_PROFILE_SENTENCE =
   "Your own readings run on this site: 28.61 N, 77.21 E, 217 m, 25 tilt, 180 azimuth, " +
-  "open-rack glass/polymer, and the DC and AC ratings you set. No battery, appliance " +
-  "or soiling model is attached to them, so the panels that need one say so instead " +
-  "of guessing.";
+  "open-rack glass/polymer, and the DC and AC ratings you set.";
+
+/**
+ * The declared demo plant a readings-only run is completed with.
+ *
+ * A CSV carries generation and nothing else: no battery, no appliance load and no
+ * soiling record. Left null, the contract is honest and every panel that needs one
+ * says it has nothing, which is the right answer for a real owner's first upload but
+ * a dead end on a demo page: the action came out NEEDS_INPUT and the Tonight, wash
+ * and shift panels stayed empty. So the readings-only path is completed with the same
+ * declared values the delhi-fog preset runs on, and the page names them in one line
+ * inside Data info.
+ */
+const DEMO_BATTERY: BatteryBlock = {
+  capacity_kwh: 7,
+  soc_pct: 90,
+  floor_pct: 20,
+  warn_pct: 30,
+  charge_kw: 2,
+  discharge_kw: 2,
+  eta_charge: 0.95,
+  eta_discharge: 0.95,
+  grid_charge_allowed: true,
+};
+
+/** A house with a morning start, a midday plateau and an evening peak, in kWh per hour. */
+const DEMO_LOAD: LoadBlock = {
+  base_hour_kwh: [
+    0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.3, 0.5, 0.4, 0.3, 0.3, 0.4,
+    0.5, 0.5, 0.4, 0.4, 0.5, 0.6, 0.7, 0.8, 0.7, 0.5, 0.4, 0.3,
+  ],
+  flex: {
+    kw: 1.5,
+    duration_h: 1,
+    earliest_start_hour: 8,
+    end_by_hour: 17,
+    baseline_start_hour: 19,
+  },
+};
+
+/** What a wash is quoted at in the demo, in rupees. */
+const DEMO_WASH_COST_INR = 150;
+
+/** The demo dust scenario's rate and cap, as the preset declares them. */
+const DEMO_SOIL_RATE_PER_DAY = 0.002;
+const DEMO_SOIL_CAP = 0.1;
 
 /** A free reverse geocoder that answers with CORS headers, so a browser may call it. */
 const GEOCODE_URL = "https://api.bigdatacloud.net/data/reverse-geocode-client";
@@ -202,6 +250,37 @@ function liveRequest(ratings: SiteRatings, site: LocatedSite): LiveRunRequest {
   };
 }
 
+/** One local calendar day shifted by whole days, as YYYY-MM-DD. */
+function shiftDay(isoDate: string, days: number): string {
+  const base = new Date(`${isoDate}T00:00:00Z`);
+  base.setUTCDate(base.getUTCDate() + days);
+  return base.toISOString().slice(0, 10);
+}
+
+/**
+ * The dust scenario a readings-only run carries: a linear dry-day rate counted from a
+ * clean two days before its first row. Anchored to the rows rather than to a fixed
+ * date, so a visitor's own week reads as a week of dust, not three years of it.
+ */
+function demoSoil(rows: ReadingRow[]): SoilBlock | null {
+  const first = rows[0];
+  if (first === undefined) return null;
+  return {
+    mode: "static",
+    known_clean_at: `${shiftDay(first.date, -2)}T08:00:00+05:30`,
+    rate_per_day: DEMO_SOIL_RATE_PER_DAY,
+    cap: DEMO_SOIL_CAP,
+    rain_mm: 3,
+    rain_probability_pct: 60,
+  };
+}
+
+/** True when the request is the readings-only path the declared demo plant completes. */
+function usesDeclaredDemo(request: RunRequest | null): boolean {
+  if (request === null) return false;
+  return request.source.kind === "csv" || request.source.kind === "reviewed_import";
+}
+
 function customRequest(rows: ReadingRow[], importId: string | null): CustomRunRequest {
   const ratings = inputView.ratings();
   return {
@@ -211,11 +290,11 @@ function customRequest(rows: ReadingRow[], importId: string | null): CustomRunRe
         ? { kind: "csv", rows }
         : { kind: "reviewed_import", import_id: importId, rows },
     site: siteBlock(ratings),
-    battery: null,
-    load: null,
-    soil: null,
+    battery: DEMO_BATTERY,
+    load: DEMO_LOAD,
+    soil: demoSoil(rows),
     tariff_inr_kwh: inputView.tariff(),
-    wash_cost_inr: null,
+    wash_cost_inr: DEMO_WASH_COST_INR,
     save_evidence: false,
   };
 }
@@ -237,7 +316,7 @@ function saveAvailability(): { available: boolean; reason: string } {
 }
 
 function paint(result: RunResult | null, provenance: "api" | "static" | null): void {
-  inputView.renderProvenance(result, provenance, state.preset);
+  inputView.renderProvenance(result, provenance, state.preset, usesDeclaredDemo(state.request));
   inputView.renderWhy(result);
   actionView.render(result, provenance);
   const save = saveAvailability();

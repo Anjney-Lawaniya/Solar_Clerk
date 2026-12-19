@@ -2059,3 +2059,11 @@ main {
   padding-top: 0.65rem;
   border-top: 1px solid var(--border);
 }
+
+/* The declared-demo note belongs to the site sentence above it, so it adds no rule of
+   its own. */
+.prov-details__body .prov-details__demo {
+  margin-top: 0.3rem;
+  padding-top: 0;
+  border-top: 0;
+}

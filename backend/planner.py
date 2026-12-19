@@ -493,6 +493,11 @@ def plan_precharge(spec: BatterySpec, slots, onset: datetime, target_pct: int) -
     hours are then filled last-hour-first, each capped by the inverter power left
     after PV charging and by state headroom, and the plan is replayed chronologically
     so the billed grid import is the actual one, not the estimate.
+
+    With no whole hour left before ``onset`` there is nothing to charge in, so the
+    state at onset is the state now: a target at or below it is already met, and a
+    target above it is not reachable at all. Inside the outage block this is the
+    only honest answer, and it is what lets the evening run still report a target.
     """
     if not isinstance(spec, BatterySpec):
         raise ValueError("spec must be a BatterySpec")
@@ -500,7 +505,10 @@ def plan_precharge(spec: BatterySpec, slots, onset: datetime, target_pct: int) -
         raise ValueError("target_pct must be an integer in 0..100")
     window = [slot for slot in slots if slot[1] <= onset]
     if not window:
-        return PrechargePlan(False, target_pct, None, None, reason="NO_CHARGE_WINDOW")
+        held = spec.soc_pct
+        if held >= target_pct - FLOAT_SLACK:
+            return PrechargePlan(True, target_pct, held, 0.0, (), (), held)
+        return PrechargePlan(False, target_pct, held, None, reason="NO_CHARGE_WINDOW")
     baseline = simulate_battery(spec, window)
     baseline_soc = baseline.end_soc_pct
     if not spec.grid_charge_allowed:

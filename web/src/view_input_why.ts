@@ -44,6 +44,17 @@ const IMPORT_MAX_EDGE_PX = 1600;
 const RECORDED_CSV_PATH = "lab/sample.csv";
 const RECORDED_IMAGE_PATH = "lab/image-table-ok.png";
 
+/**
+ * The one line that says a readings-only run was completed with declared demo values.
+ * It lives inside the collapsed Data info panel: the page has to be full, and a reader
+ * still has to be able to tell which numbers were declared and which came from the
+ * rows they uploaded. It never reaches the printed sheet.
+ */
+const DECLARED_DEMO_LINE =
+  "Battery, load and soiling are demo values, not yours: 7 kWh at 90%, a house with an " +
+  "evening peak, and dust counted from a clean two days before the first row. Your rows " +
+  "supply the generation.";
+
 /** Which backend this page is talking to, for the one refusal that depends on it. */
 export type Deployment = "cloud" | "local";
 
@@ -82,8 +93,17 @@ export interface InputWhyView {
   setImport(state: ImportUi): void;
   /** Another source took over (a preset or a reviewed screenshot): say so, keep the rows. */
   noteSourceInUse(label: string): void;
-  /** Provenance badge, run caption and the preset chip that is in force. */
-  renderProvenance(result: RunResult | null, provenance: "api" | "static" | null, preset: PresetId | null): void;
+  /**
+   * Provenance badge, run caption and the preset chip that is in force.
+   * `declaredDemo` is true when the run is the readings-only path, which this build
+   * completes with declared demo values; the line that says so lives in Data info.
+   */
+  renderProvenance(
+    result: RunResult | null,
+    provenance: "api" | "static" | null,
+    preset: PresetId | null,
+    declaredDemo: boolean,
+  ): void;
   renderWhy(result: RunResult | null): void;
 }
 
@@ -505,6 +525,7 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
   const importBackCsv = byId<HTMLButtonElement>("import-back-csv");
   const importBackPreset = byId<HTMLButtonElement>("import-back-preset");
 
+  const demoInputs = byId<HTMLParagraphElement>("demo-inputs");
   const runBadge = byId<HTMLSpanElement>("run-badge");
   const runCaption = byId<HTMLSpanElement>("run-caption");
   const runToday = byId<HTMLSpanElement>("run-today");
@@ -883,7 +904,21 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
   });
 
   // ---- render -------------------------------------------------------------
-  const renderProvenance: InputWhyView["renderProvenance"] = (result, provenance, preset) => {
+  const renderProvenance: InputWhyView["renderProvenance"] = (
+    result,
+    provenance,
+    preset,
+    declaredDemo,
+  ) => {
+    // The declared-demo note is about the run's input, not about where it came from,
+    // so it is written before the provenance branches and cleared with them.
+    if (result === null || !declaredDemo) {
+      text(demoInputs, "");
+      demoInputs.hidden = true;
+    } else {
+      text(demoInputs, DECLARED_DEMO_LINE);
+      demoInputs.hidden = false;
+    }
     for (const button of presetButtons) {
       const id = button.dataset["preset"];
       button.setAttribute("aria-pressed", id !== undefined && id === preset ? "true" : "false");
