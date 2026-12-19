@@ -35,6 +35,12 @@ header, used directly as ``SESSION#<uuid>``, and never logged, echoed, put in a 
 payload or written into evidence. Logs carry an opaque import id, a status and a
 duration, never readings, image text or headers.
 
+Wire shape. The Lambda reads a payload format 2.0 event: ``rawPath`` for the route,
+``requestContext.http.method`` for the verb, and a base64 body when ``isBase64Encoded``
+is true, which is how a screenshot or CSV POST arrives. ``handler`` is the single exit
+for every response, so the three known origins get CORS on the preflight, on success
+and on each error, and an unknown origin gets no allow header at all.
+
 Standard library only. boto3 is imported inside the Step Functions branch.
 """
 
@@ -69,6 +75,8 @@ PRESETS_FILE = "presets.json"
 DEFAULT_BUILD = "git-commit"
 TRUTHY = ("1", "true", "yes", "on")
 LOCAL_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
+PUBLIC_ORIGINS = ("https://anjney-lawaniya.github.io",)   # the Pages frontend
+ALLOWED_ORIGINS = LOCAL_ORIGINS + PUBLIC_ORIGINS
 ALLOW_HEADERS = "Content-Type, X-Solar-Session, Idempotency-Key"
 ALLOW_METHODS = "GET, POST, OPTIONS"
 STATUS_BY_CODE = {"BAD_REQUEST": 400, "NOT_FOUND": 404, "TOO_LARGE": 413,
@@ -115,6 +123,17 @@ def build_id() -> str:
     return str(os.environ.get("SOLAR_BUILD") or DEFAULT_BUILD)
 
 
+def region_name():
+    """The Lambda runtime sets AWS_REGION; a laptop may export either name.
+
+    Never a hardcoded region: the deployed function and the local server both reach
+    the region they were configured for, and an unset region stays unset so boto3
+    applies its own chain instead of a guess from this file.
+    """
+    return (os.environ.get("STORE_REGION") or os.environ.get("AWS_REGION")
+            or os.environ.get("AWS_DEFAULT_REGION") or None)
+
+
 def ai_enabled() -> bool:
     return ai_gate.ai_enabled()
 
@@ -151,6 +170,36 @@ def _json(status: int, payload, headers=None) -> dict:
             "body": json.dumps(payload, ensure_ascii=False, allow_nan=False)}
 
 
+def _headers(event) -> dict:
+    """Lower-cased request headers; v2 already lower-cases them, a hand test may not."""
+    if not isinstance(event, dict):
+        return {}
+    headers = {}
+    for name, value in (event.get("headers") or {}).items():
+        if isinstance(value, str):
+            headers[str(name).lower()] = value
+    return headers
+
+
+def _with_cors(response, headers) -> dict:
+    """Attach CORS to every response, the preflight and each error included.
+
+    API Gateway answers a preflight itself only on a route it knows; the $default
+    route sends OPTIONS here, so this function is the one place the browser's three
+    origins are allowed. An unknown origin gets no allow header, only Vary.
+    """
+    origin = headers.get("origin") or ""
+    merged = dict(response.get("headers") or {})
+    merged["Vary"] = "Origin"
+    if origin in ALLOWED_ORIGINS:
+        merged.update({"Access-Control-Allow-Origin": origin,
+                       "Access-Control-Allow-Methods": ALLOW_METHODS,
+                       "Access-Control-Allow-Headers": ALLOW_HEADERS,
+                       "Access-Control-Max-Age": "600"})
+    response["headers"] = merged
+    return response
+
+
 def _request(event) -> tuple:
     """Method, path, lower-cased headers and the decoded body of a v2 proxy event."""
     if not isinstance(event, dict):
@@ -158,11 +207,8 @@ def _request(event) -> tuple:
     context = event.get("requestContext") or {}
     http = context.get("http") or {}
     method = str(http.get("method") or event.get("httpMethod") or "GET").upper()
-    path = str(event.get("rawPath") or http.get("path") or "/")
-    headers = {}
-    for name, value in (event.get("headers") or {}).items():
-        if isinstance(value, str):
-            headers[str(name).lower()] = value
+    path = str(event.get("rawPath") or event.get("path") or http.get("path") or "/")
+    headers = _headers(event)
     body = event.get("body")
     if body is not None and event.get("isBase64Encoded"):
         try:
@@ -228,20 +274,22 @@ def health_payload() -> dict:
 
 
 def handler(event, context=None):
-    """HTTP API v2 Lambda entry point."""
+    """HTTP API v2 Lambda entry point; every path returns through _with_cors."""
+    headers = _headers(event)
     try:
-        return _dispatch(event, context)
+        return _with_cors(_dispatch(event, context), headers)
     except ApiError as error:
-        return _json(STATUS_BY_CODE[error.code], error.to_envelope())
+        return _with_cors(_json(STATUS_BY_CODE[error.code], error.to_envelope()), headers)
     except ContractError as error:
-        return _json(STATUS_BY_CODE[error.code], error.to_envelope())
+        return _with_cors(_json(STATUS_BY_CODE[error.code], error.to_envelope()), headers)
     except StoreError as error:
-        return _json(STATUS_BY_CODE[error.code], error.to_envelope())
+        return _with_cors(_json(STATUS_BY_CODE[error.code], error.to_envelope()), headers)
     except weather.WeatherError as error:
-        return _json(STATUS_BY_CODE.get(error.code, 503), error.to_envelope())
+        return _with_cors(
+            _json(STATUS_BY_CODE.get(error.code, 503), error.to_envelope()), headers)
     except Exception:  # never let provider text or a traceback reach the client
-        return _json(503, ApiError("UNAVAILABLE",
-                                   "The request could not be completed.").to_envelope())
+        return _with_cors(_json(503, ApiError(
+            "UNAVAILABLE", "The request could not be completed.").to_envelope()), headers)
 
 
 def _dispatch(event, context=None) -> dict:
@@ -677,8 +725,7 @@ def _start_execution(job: dict) -> None:
         import boto3  # lazy: only this branch imports the SDK
     except ImportError:
         raise ApiError("UNAVAILABLE", "The import workflow is unavailable.") from None
-    client = boto3.client("stepfunctions",
-                          region_name=os.environ.get("AWS_REGION") or None)
+    client = boto3.client("stepfunctions", region_name=region_name())
     try:
         client.start_execution(stateMachineArn=arn, name=job["import_id"],
                                input=json.dumps(job, separators=(",", ":")))
@@ -870,16 +917,9 @@ class LocalHandler(BaseHTTPRequestHandler):
             "isBase64Encoded": False,
         }
 
-    def _cors(self) -> list:
-        origin = self.headers.get("Origin") or ""
-        if origin not in LOCAL_ORIGINS:
-            return [("Vary", "Origin")]
-        return [("Access-Control-Allow-Origin", origin), ("Vary", "Origin"),
-                ("Access-Control-Allow-Methods", ALLOW_METHODS),
-                ("Access-Control-Allow-Headers", ALLOW_HEADERS),
-                ("Access-Control-Max-Age", "600")]
-
     def _serve(self, method: str) -> None:
+        # CORS is already on the response: handler() applies it for the Lambda and
+        # this server alike, so there is one allowlist and no duplicated header.
         started = time.monotonic()
         path = self.path.split("?", 1)[0]
         response = handler(self._event(method, path), None)
@@ -888,8 +928,6 @@ class LocalHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         for name, value in (response.get("headers") or {}).items():
             self.send_header(str(name), str(value))
-        for name, value in self._cors():
-            self.send_header(name, value)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         if body:

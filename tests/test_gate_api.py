@@ -718,6 +718,185 @@ def test_store_review_rows_are_sanitized_and_bounded():
 
 
 # --------------------------------------------------------------------------- #
+# store.py dynamo backend: the caller's session, and an error that names its cause
+# --------------------------------------------------------------------------- #
+
+
+class FakeTable:
+    """A DynamoDB table whose one write raises what the test asks it to."""
+
+    def __init__(self, error=None, seen=None):
+        self._error = error
+        self._seen = seen if seen is not None else {}
+
+    def put_item(self, **kwargs):
+        self._seen["put_item"] = kwargs
+        if self._error is not None:
+            raise self._error
+        return {}
+
+
+class FakeSession:
+    """Just enough of a boto3 Session: it records what the store asked it for."""
+
+    def __init__(self, error=None, seen=None):
+        self.seen = seen if seen is not None else {}
+        self._table = FakeTable(error=error, seen=self.seen)
+
+    def resource(self, service, region_name=None):
+        self.seen["resource"] = (service, region_name)
+        return types.SimpleNamespace(Table=self._table_for)
+
+    def client(self, service, region_name=None):
+        self.seen.setdefault("clients", []).append((service, region_name))
+        return types.SimpleNamespace()
+
+    def _table_for(self, name):
+        self.seen["table"] = name
+        return self._table
+
+
+def dynamo_store(session):
+    return Store("dynamo", table_name="solar-clerk-live", bucket="solar-clerk-live-x",
+                 region="ap-southeast-2", session=session)
+
+
+def a_new_import(store):
+    return store.create_import(str(uuid.uuid4()), "imp_" + uuid.uuid4().hex[:12],
+                               object_key="", mime="image/png", byte_size=len(PNG))
+
+
+def test_store_dynamo_uses_the_callers_session():
+    """The store's clients come from the session it was given, at the named table."""
+    session = FakeSession()
+    assert a_new_import(dynamo_store(session))["created"] is True
+    assert session.seen["resource"] == ("dynamodb", "ap-southeast-2")
+    assert session.seen["table"] == "solar-clerk-live"
+    assert session.seen["put_item"]["ConditionExpression"] == "attribute_not_exists(sk)"
+
+
+def test_store_dynamo_names_the_operation_and_the_aws_code():
+    """A failed write says what failed and why, not just 'Store write failed'."""
+    class Denied(Exception):
+        def __init__(self):
+            super().__init__("not authorized")
+            self.response = {"Error": {
+                "Code": "AccessDeniedException",
+                "Message": "User: arn:aws:iam::123456789012:user/solar is not "
+                           "authorized to perform: dynamodb:PutItem"},
+                "ResponseMetadata": {"HTTPStatusCode": 400}}
+
+    with raises(StoreError) as caught:
+        a_new_import(dynamo_store(FakeSession(error=Denied())))
+    message = caught.value.message
+    assert caught.value.code == "UNAVAILABLE"
+    assert "dynamodb.PutItem(table=solar-clerk-live)" in message
+    assert "AccessDeniedException" in message
+    assert "is not authorized" in message
+    assert caught.value.to_envelope()["error"] == {"code": "UNAVAILABLE", "field": None,
+                                                   "message": message}
+
+
+def test_store_dynamo_without_a_session_falls_back_to_boto3s_default():
+    """That fallback is the mechanism of the live verify failure, so it is pinned here.
+
+    A script started with ``--profile`` holds that profile in its own Session. The
+    default chain boto3 exposes through ``boto3.resource`` knows nothing about it, so a
+    store built without the session writes as another identity or as nobody.
+    """
+    fake = types.ModuleType("boto3")
+
+    def default_resource(service, region_name=None):
+        raise RuntimeError("default session resource")
+
+    def default_client(service, region_name=None):
+        raise RuntimeError("default session client")
+
+    fake.resource, fake.client = default_resource, default_client
+    original = sys.modules.get("boto3")
+    sys.modules["boto3"] = fake
+    try:
+        with raises(StoreError) as caught:
+            a_new_import(Store("dynamo", table_name="solar-clerk-live",
+                               bucket="solar-clerk-live-x", region="ap-southeast-2"))
+        assert caught.value.code == "UNAVAILABLE"
+        assert "dynamodb.PutItem(table=solar-clerk-live) RuntimeError" in caught.value.message
+        assert "default session resource" in caught.value.message
+        # Given the session, the default chain is never consulted at all.
+        assert a_new_import(dynamo_store(FakeSession()))["created"] is True
+    finally:
+        if original is None:
+            sys.modules.pop("boto3", None)
+        else:
+            sys.modules["boto3"] = original
+
+
+def test_store_dynamo_names_a_credential_failure_by_its_class():
+    """No credentials is not a ClientError, so the class name carries the reason."""
+    class NoCredentialsError(Exception):
+        pass
+
+    with raises(StoreError) as caught:
+        a_new_import(dynamo_store(FakeSession(
+            error=NoCredentialsError("Unable to locate credentials"))))
+    message = caught.value.message
+    assert caught.value.code == "UNAVAILABLE"
+    assert "dynamodb.PutItem(table=solar-clerk-live) NoCredentialsError" in message
+    assert "Unable to locate credentials" in message
+
+
+def test_store_dynamo_without_a_session_still_reads_the_environment():
+    """The Lambda and LocalStack paths pass no session and keep working unchanged."""
+    assert store_module.aws_error_detail(
+        "dynamodb.PutItem(table=t)",
+        types.SimpleNamespace(response={"Error": {"Code": "ThrottlingException"}})
+    ) == "dynamodb.PutItem(table=t) ThrottlingException"
+    with raises(StoreError) as caught:
+        Store("dynamo", table_name="", bucket="", region="ap-southeast-2")
+    assert caught.value.code == "UNAVAILABLE"
+
+
+def test_deploy_verify_builds_the_store_on_the_deploy_session():
+    """verify_worker_path hands the --profile session to the store it builds."""
+    import importlib.util
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "deploy_live_aws.py"
+    spec = importlib.util.spec_from_file_location("deploy_live_aws_under_test", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    seen = {}
+
+    class RecordingStore:
+        def __init__(self, backend=None, **kwargs):
+            seen["backend"] = backend
+            seen.update(kwargs)
+
+    class RecordingBootstrap:
+        def verify_worker(self, s3, sfn, store, bucket, machine):
+            seen["store"] = store
+            seen["machine"] = machine
+
+    session = object()
+    original = store_module.Store
+    store_module.Store = RecordingStore
+    try:
+        names = module.Names("live", "123456789012")
+        module.verify_worker_path("s3", "sfn", names, "machine-arn", "ap-southeast-2",
+                                  RecordingBootstrap(), session)
+    finally:
+        store_module.Store = original
+
+    assert seen["backend"] == "dynamo"
+    assert seen["session"] is session
+    assert seen["table_name"] == names.table
+    assert seen["bucket"] == names.bucket
+    assert seen["region"] == "ap-southeast-2"
+    assert seen["machine"] == "machine-arn"
+    assert isinstance(seen["store"], RecordingStore)
+
+
+# --------------------------------------------------------------------------- #
 # import_worker: the direct and refused paths, and the budget gate
 # --------------------------------------------------------------------------- #
 
@@ -1045,6 +1224,135 @@ def test_import_route_validates_headers_body_and_consent():
                     key=key)["statusCode"] == 400
         assert call("POST", "/v1/imports", None, session=session,
                     key=key)["statusCode"] == 400
+
+
+def v2_event(method, path, body=None, headers=None, base64_body=False) -> dict:
+    """A payload format 2.0 event, the shape API Gateway HTTP API actually sends."""
+    raw = None
+    if body is not None:
+        text = body if isinstance(body, str) else json.dumps(body)
+        raw = base64.b64encode(text.encode("utf-8")).decode("ascii") if base64_body else text
+    return {"version": "2.0",
+            "routeKey": "$default",
+            "rawPath": path,
+            "rawQueryString": "",
+            "headers": dict(headers or {}),
+            "requestContext": {"http": {"method": method, "path": path,
+                                        "protocol": "HTTP/1.1", "sourceIp": "127.0.0.1"}},
+            "body": raw,
+            "isBase64Encoded": bool(base64_body)}
+
+
+def test_v2_event_reads_raw_path_and_the_http_method():
+    with local_store():
+        response = api.handler(v2_event("GET", "/v1/health"), None)
+        assert response["statusCode"] == 200
+        assert payload(response)["ok"] is True
+        # The method comes from requestContext.http, not a v1 httpMethod field.
+        assert api.handler(v2_event("POST", "/v1/health"), None)["statusCode"] == 404
+        # A v1 style event is still read, so a hand test cannot look like a 404.
+        legacy = {"httpMethod": "GET", "path": "/v1/health", "headers": {}}
+        assert api.handler(legacy, None)["statusCode"] == 200
+        assert api.handler(v2_event("GET", "/v1/nope"), None)["statusCode"] == 404
+
+
+def test_v2_base64_body_is_decoded_before_validation():
+    with local_store():
+        session, key = str(uuid.uuid4()), str(uuid.uuid4())
+        headers = {"x-solar-session": session, "idempotency-key": key,
+                   "content-type": "application/json"}
+        upload = {"v": 1, "mime": "image/png", "data_b64": PNG_B64, "consent": True,
+                  "site_ratings": {"dc_kwp": 3, "ac_kw": 3}}
+        encoded = api.handler(v2_event("POST", "/v1/imports", upload, headers,
+                                       base64_body=True), None)
+        assert encoded["statusCode"] == 202, encoded["body"]
+        assert payload(encoded)["import_id"].startswith("imp_")
+        assert payload(encoded)["status"] in ("PENDING", "REFUSED")
+        # The same body sent as plain text reaches the same route.
+        plain = api.handler(v2_event("POST", "/v1/imports", upload,
+                                     dict(headers, **{"idempotency-key": str(uuid.uuid4())})),
+                            None)
+        assert plain["statusCode"] == 202
+        # A body that is not base64 is a 400, never a 500 or a silent empty body.
+        broken = v2_event("POST", "/v1/imports", None, headers, base64_body=True)
+        broken["body"] = "not base64 %%"
+        assert api.handler(broken, None)["statusCode"] == 400
+        # A base64 CSV run decodes to JSON and runs like any other body.
+        rows = [{"date": f"2024-01-{day:02d}", "energy_kwh": 10.0} for day in (11, 12, 13)]
+        csv_run = api.handler(v2_event("POST", "/v1/runs", csv_body(rows), {},
+                                       base64_body=True), None)
+        assert csv_run["statusCode"] == 200, csv_run["body"]
+
+
+def test_cors_covers_the_three_origins_and_the_preflight():
+    with local_store():
+        for origin in ("https://anjney-lawaniya.github.io", "http://localhost:5173",
+                       "http://127.0.0.1:5173"):
+            response = api.handler(v2_event("GET", "/v1/health", None,
+                                            {"origin": origin}), None)
+            headers = response["headers"]
+            assert headers["Access-Control-Allow-Origin"] == origin, origin
+            assert headers["Access-Control-Allow-Methods"] == "GET, POST, OPTIONS"
+            assert "X-Solar-Session" in headers["Access-Control-Allow-Headers"]
+            assert "Idempotency-Key" in headers["Access-Control-Allow-Headers"]
+            assert headers["Vary"] == "Origin"
+            preflight = api.handler(v2_event("OPTIONS", "/v1/imports", None,
+                                             {"origin": origin,
+                                              "access-control-request-method": "POST"}),
+                                    None)
+            assert preflight["statusCode"] == 204
+            assert preflight["body"] == ""
+            assert preflight["headers"]["Access-Control-Allow-Origin"] == origin
+        # An unknown origin gets no allow header, and a preflight still succeeds.
+        other = api.handler(v2_event("OPTIONS", "/v1/imports", None,
+                                     {"origin": "https://example.invalid"}), None)
+        assert other["statusCode"] == 204
+        assert "Access-Control-Allow-Origin" not in other["headers"]
+        assert other["headers"]["Vary"] == "Origin"
+        # An error answer carries the same headers as a success.
+        denied = api.handler(v2_event("GET", "/v1/evidence", None,
+                                      {"origin": "https://anjney-lawaniya.github.io"}),
+                             None)
+        assert denied["statusCode"] == 400
+        assert denied["headers"]["Access-Control-Allow-Origin"] == (
+            "https://anjney-lawaniya.github.io")
+
+
+def test_dynamo_backend_reads_the_live_environment_names():
+    saved = {name: os.environ.get(name) for name in
+             ("DYNAMO_TABLE", "IMPORT_BUCKET", "TABLE_NAME", "DATA_BUCKET",
+              "STORE_REGION", "AWS_REGION", "AWS_DEFAULT_REGION")}
+    try:
+        for name in saved:
+            os.environ.pop(name, None)
+        os.environ.update({"DYNAMO_TABLE": "solar-clerk-live",
+                           "IMPORT_BUCKET": "solar-clerk-live-ab12cd34",
+                           "AWS_DEFAULT_REGION": "ap-southeast-2"})
+        backend = store_module._DynamoBackend()
+        assert backend.table_name == "solar-clerk-live"
+        assert backend.bucket == "solar-clerk-live-ab12cd34"
+        assert backend.region == "ap-southeast-2"
+        # The Lambda runtime's AWS_REGION wins over a laptop export.
+        os.environ["AWS_REGION"] = "ap-southeast-2"
+        os.environ.pop("AWS_DEFAULT_REGION")
+        assert store_module._DynamoBackend().region == "ap-southeast-2"
+        # The older names still configure a LocalStack session.
+        os.environ.pop("DYNAMO_TABLE")
+        os.environ.pop("IMPORT_BUCKET")
+        os.environ.update({"TABLE_NAME": "solar-clerk-demo",
+                           "DATA_BUCKET": "solar-clerk-demo-abc"})
+        legacy = store_module._DynamoBackend()
+        assert legacy.table_name == "solar-clerk-demo"
+        assert legacy.bucket == "solar-clerk-demo-abc"
+        os.environ.pop("TABLE_NAME")
+        with raises(StoreError):
+            store_module._DynamoBackend()
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
 
 
 def test_emit_replay_writes_a_verified_frozen_result():

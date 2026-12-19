@@ -2,7 +2,7 @@
 # Solar_Clerk/scripts/bootstrap_aws.py
 # py -3.12 scripts/bootstrap_aws.py --localstack --verify
 # py -3.12 scripts/bootstrap_aws.py --localstack --deploy-worker --verify
-# py -3.12 scripts/bootstrap_aws.py --profile solar-clerk --region ap-south-1 --worker-arn arn:...
+# py -3.12 scripts/bootstrap_aws.py --profile solar-clerk --region ap-southeast-2 --worker-arn arn:...
 # py -3.12 scripts/bootstrap_aws.py --dry-run
 """Create or verify the three resources deploy.py does not make (ROADMAP.md section 4).
 
@@ -39,11 +39,13 @@ PLACEHOLDER = "{{IMPORT_LAMBDA_ARN}}"
 BUCKET_PREFIX, TABLE_NAME = "solar-clerk-demo-", "solar-clerk-demo"
 STATE_MACHINE, IMPORT_PREFIX = "solar-clerk-import-demo", "imports/"
 LOCALSTACK_URL, LOCALSTACK_ACCOUNT = "http://localhost:4566", "000000000000"
-LOCALSTACK_WORKER = "arn:aws:lambda:ap-south-1:000000000000:function:solar-clerk-import"
+DEFAULT_REGION = "ap-southeast-2"   # the region local and live agree on
 # Inside a Lambda container the host LocalStack is not on localhost, so the function
 # gets the documented container-side name rather than the script's endpoint.
 LOCALSTACK_CONTAINER_URL = "http://localhost.localstack.cloud:4566"
 WORKER_FUNCTION = "solar-clerk-import"
+LOCALSTACK_WORKER = ("arn:aws:lambda:" + DEFAULT_REGION + ":" + LOCALSTACK_ACCOUNT
+                     + ":function:" + WORKER_FUNCTION)
 WORKER_HANDLER = "backend.import_worker.handler"
 WORKER_RUNTIME = "python3.12"
 WORKER_TIMEOUT_S, WORKER_MEMORY_MB = 30, 256
@@ -386,7 +388,7 @@ def main(argv=None) -> int:
     parser.add_argument("--localstack", action="store_true",
                         help="LocalStack on AWS_ENDPOINT_URL with dummy credentials")
     parser.add_argument("--profile", default=None, help="named AWS CLI profile, live only")
-    parser.add_argument("--region", default="ap-south-1")
+    parser.add_argument("--region", default=DEFAULT_REGION)
     parser.add_argument("--suffix", default=None, help="bucket suffix to pin")
     parser.add_argument("--worker-arn", default=None, help="solar-clerk-import function ARN")
     parser.add_argument("--role-arn", default=None, help="Step Functions execution role")

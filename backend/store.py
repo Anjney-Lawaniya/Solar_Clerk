@@ -7,11 +7,15 @@ Two backends behind one surface, switched by ``STORE_BACKEND``:
     file    default; a single JSON document at ``.local_data/store.json`` and staged
             images under ``.local_data/imports/``. Nothing here can dirty the public
             repo: the directory ignores itself, so local runs never add files to git.
-    dynamo  the single table ``TABLE_NAME`` (``pk``/``sk``, TTL attribute
-            ``expires_at``) and the private bucket ``DATA_BUCKET`` under ``imports/``.
+    dynamo  the single table ``DYNAMO_TABLE`` (``pk``/``sk``, TTL attribute
+            ``expires_at``) and the private bucket ``IMPORT_BUCKET`` under ``imports/``.
+            The older ``TABLE_NAME`` and ``DATA_BUCKET`` names are still read.
 
 boto3 is imported inside the dynamo branches only: this module imports on a plain
 laptop with no AWS packages installed, and the file backend never touches the SDK.
+A caller that already holds a ``boto3.Session`` (a deploy script running under a
+named profile) passes it as ``session``; without it the store builds its clients from
+boto3's default session, which knows nothing about that profile.
 
 Operations, exactly the section 5 set:
     append_evidence   conditional ``EV#<idempotency UUID>`` append-once write under
@@ -33,6 +37,7 @@ do. ``None`` in a nullable field stays ``None`` rather than becoming a zero.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import time
@@ -66,6 +71,40 @@ IMAGE_SUFFIXES = {"image/png": "png", "image/jpeg": "jpg"}
 EVIDENCE_FIELDS = ("record_id", "recorded_at", "run_id", "weather", "telemetry",
                    "model_rev", "action_code")
 SUMMARY_FIELDS = ("window_date", "residual_kwh", "target_pct", "net_wash_inr")
+
+
+_LOG = logging.getLogger("solar_clerk.store")
+
+
+def aws_error_detail(operation: str, error: Exception) -> str:
+    """Operation, AWS error code and a one-line message.
+
+    A botocore ``ClientError`` carries a typed code and message; anything else (missing
+    credentials, a refused connection) is named by its exception class. The detail is
+    one line and bounded, and it never carries a request body or a key.
+    """
+    response = getattr(error, "response", None)
+    if isinstance(response, dict):
+        code = response.get("Error", {}).get("Code")
+        message = response.get("Error", {}).get("Message")
+    else:
+        code, message = None, None
+    if not code:
+        code, message = type(error).__name__, str(error)
+    detail = " ".join(str(message or "").split())[:200]
+    return str(operation) + " " + str(code) + (": " + detail if detail else "")
+
+
+def store_failure(message: str, operation: str, error: Exception,
+                  code: str = "UNAVAILABLE") -> StoreError:
+    """Log the operation and the AWS code, and return a StoreError carrying both.
+
+    A bare "Store write failed" costs a deploy round trip, because the only place the
+    real cause ever appeared was the swallowed exception.
+    """
+    detail = aws_error_detail(operation, error)
+    _LOG.error("%s: %s", message.rstrip("."), detail)
+    return StoreError(code, message.rstrip(".") + " (" + detail + ").")
 
 
 class StoreError(Exception):
@@ -393,28 +432,53 @@ class _DynamoBackend:
 
     name = "dynamo"
 
-    def __init__(self, table_name=None, bucket=None, region=None):
-        self.table_name = table_name or os.environ.get("TABLE_NAME") or ""
-        self.bucket = bucket or os.environ.get("DATA_BUCKET") or ""
-        self.region = region or os.environ.get("STORE_REGION") or os.environ.get("AWS_REGION")
+    def __init__(self, table_name=None, bucket=None, region=None, session=None):
+        # DYNAMO_TABLE and IMPORT_BUCKET are the live names the deploy script sets;
+        # TABLE_NAME and DATA_BUCKET stay readable so a LocalStack session keeps working.
+        self.table_name = (table_name or os.environ.get("DYNAMO_TABLE")
+                           or os.environ.get("TABLE_NAME") or "")
+        self.bucket = (bucket or os.environ.get("IMPORT_BUCKET")
+                       or os.environ.get("DATA_BUCKET") or "")
+        # Never a hardcoded region: the Lambda runtime sets AWS_REGION, a laptop may
+        # export AWS_DEFAULT_REGION, and an unset chain is left to boto3.
+        self.region = (region or os.environ.get("STORE_REGION")
+                       or os.environ.get("AWS_REGION")
+                       or os.environ.get("AWS_DEFAULT_REGION") or None)
+        # The caller's session, when it has one. A script started with --profile must
+        # pass it: boto3's default session resolves the environment's credentials, not
+        # that profile, so a store without it writes as a different identity.
+        self._session = session
         self._table = None
         self._s3 = None
         if not self.table_name:
-            raise StoreError("UNAVAILABLE", "TABLE_NAME is not configured.")
+            raise StoreError("UNAVAILABLE", "DYNAMO_TABLE is not configured.")
+
+    def _op(self, operation, kind="table"):
+        """The operation and its target, so a wrong name shows up in the error."""
+        target = self.table_name if kind == "table" else self.bucket
+        return operation + "(" + kind + "=" + (target or "?") + ")"
+
+    def _client(self, service):
+        if self._session is not None:
+            return self._session.client(service, region_name=self.region)
+        import boto3  # lazy: only the dynamo backend imports the SDK
+
+        return boto3.client(service, region_name=self.region)
 
     def _table_resource(self):
         if self._table is None:
-            import boto3  # lazy: only the dynamo backend imports the SDK
+            if self._session is not None:
+                resource = self._session.resource("dynamodb", region_name=self.region)
+            else:
+                import boto3  # lazy: only the dynamo backend imports the SDK
 
-            resource = boto3.resource("dynamodb", region_name=self.region)
+                resource = boto3.resource("dynamodb", region_name=self.region)
             self._table = resource.Table(self.table_name)
         return self._table
 
     def _s3_client(self):
         if self._s3 is None:
-            import boto3
-
-            self._s3 = boto3.client("s3", region_name=self.region)
+            self._s3 = self._client("s3")
         return self._s3
 
     @staticmethod
@@ -427,8 +491,9 @@ class _DynamoBackend:
         try:
             response = self._table_resource().get_item(Key={"pk": pk, "sk": sk},
                                                        ConsistentRead=True)
-        except Exception:  # botocore errors carry no safe message of their own
-            raise StoreError("UNAVAILABLE", "Store read failed.") from None
+        except Exception as error:
+            raise store_failure("Store read failed.", self._op("dynamodb.GetItem"),
+                                error) from None
         item = response.get("Item")
         return None if not item else from_dynamo(item)
 
@@ -441,7 +506,8 @@ class _DynamoBackend:
         except Exception as error:
             if self._conditional_failed(error):
                 return False
-            raise StoreError("UNAVAILABLE", "Store write failed.") from None
+            raise store_failure("Store write failed.", self._op("dynamodb.PutItem"),
+                                error) from None
         return True
 
     def replace(self, item: dict, expect: dict) -> bool:
@@ -460,7 +526,8 @@ class _DynamoBackend:
         except Exception as error:
             if self._conditional_failed(error):
                 return False
-            raise StoreError("UNAVAILABLE", "Store write failed.") from None
+            raise store_failure("Store write failed.", self._op("dynamodb.PutItem"),
+                                error) from None
         return True
 
     def query_prefix(self, pk: str, prefix: str) -> list:
@@ -471,15 +538,17 @@ class _DynamoBackend:
                 KeyConditionExpression=Key("pk").eq(pk) & Key("sk").begins_with(prefix),
                 Limit=EVIDENCE_QUERY_LIMIT,
             )
-        except Exception:
-            raise StoreError("UNAVAILABLE", "Store query failed.") from None
+        except Exception as error:
+            raise store_failure("Store query failed.", self._op("dynamodb.Query"),
+                                error) from None
         return [from_dynamo(item) for item in response.get("Items", [])]
 
     def delete(self, pk: str, sk: str) -> bool:
         try:
             self._table_resource().delete_item(Key={"pk": pk, "sk": sk})
-        except Exception:
-            raise StoreError("UNAVAILABLE", "Store delete failed.") from None
+        except Exception as error:
+            raise store_failure("Store delete failed.", self._op("dynamodb.DeleteItem"),
+                                error) from None
         return True
 
     def increment(self, pk: str, sk: str, limit: int, ttl_s: int) -> int | None:
@@ -499,29 +568,33 @@ class _DynamoBackend:
         except Exception as error:
             if self._conditional_failed(error):
                 return None
-            raise StoreError("UNAVAILABLE", "Quota reservation failed.") from None
+            raise store_failure("Quota reservation failed.", self._op("dynamodb.UpdateItem"),
+                                error) from None
         return int(from_dynamo(response.get("Attributes", {}).get("used", 0)))
 
     def put_image(self, key: str, data: bytes) -> None:
         if not self.bucket:
-            raise StoreError("UNAVAILABLE", "DATA_BUCKET is not configured.")
+            raise StoreError("UNAVAILABLE", "IMPORT_BUCKET is not configured.")
         mime = "image/png" if key.endswith(".png") else "image/jpeg"
         try:
             self._s3_client().put_object(
                 Bucket=self.bucket, Key=key, Body=data, ContentType=mime,
                 ServerSideEncryption="AES256",
             )
-        except Exception:
-            raise StoreError("UNAVAILABLE", "Image staging failed.") from None
+        except Exception as error:
+            raise store_failure("Image staging failed.",
+                                self._op("s3.PutObject", "bucket"), error) from None
 
     def get_image(self, key: str) -> bytes:
         if not self.bucket:
-            raise StoreError("UNAVAILABLE", "DATA_BUCKET is not configured.")
+            raise StoreError("UNAVAILABLE", "IMPORT_BUCKET is not configured.")
         try:
             response = self._s3_client().get_object(Bucket=self.bucket, Key=key)
             return response["Body"].read()
-        except Exception:
-            raise StoreError("NOT_FOUND", "Staged image is missing.") from None
+        except Exception as error:
+            raise store_failure("Staged image is missing.",
+                                self._op("s3.GetObject", "bucket"), error,
+                                code="NOT_FOUND") from None
 
     def delete_image(self, key: str) -> bool:
         if not self.bucket:
@@ -542,7 +615,7 @@ class Store:
     """Section 5 operations over the configured backend."""
 
     def __init__(self, backend=None, *, local_dir=None, table_name=None, bucket=None,
-                 region=None, clock=None):
+                 region=None, session=None, clock=None):
         name = (backend or os.environ.get("STORE_BACKEND") or "file").strip().lower()
         if name not in BACKENDS:
             raise StoreError("BAD_REQUEST", "STORE_BACKEND must be file or dynamo.")
@@ -551,7 +624,8 @@ class Store:
         if name == "file":
             self._impl = _FileBackend(local_dir=local_dir)
         else:
-            self._impl = _DynamoBackend(table_name=table_name, bucket=bucket, region=region)
+            self._impl = _DynamoBackend(table_name=table_name, bucket=bucket, region=region,
+                                        session=session)
 
     # -- time ------------------------------------------------------------- #
 

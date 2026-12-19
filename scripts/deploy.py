@@ -1,6 +1,6 @@
 # Solar_Clerk/scripts/deploy.py
 # py -3.12 scripts/deploy.py --dry-run
-# py -3.12 scripts/deploy.py --stage demo --region ap-south-1 --profile solar-clerk
+# py -3.12 scripts/deploy.py --stage demo --region ap-southeast-2 --profile solar-clerk
 # py -3.12 scripts/deploy.py --zip dist/solar-clerk-demo-<digest>.zip --region ... --profile ...
 """Build the one small POSIX ZIP and update the two existing Lambdas.
 
@@ -124,7 +124,7 @@ def upload(zip_path: Path, region: str, profile: str | None) -> None:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Build and deploy the Solar Clerk ZIP.")
     parser.add_argument("--stage", default="demo")
-    parser.add_argument("--region", default="ap-south-1")
+    parser.add_argument("--region", default="ap-southeast-2")
     parser.add_argument("--profile", default=None)
     parser.add_argument("--zip", dest="rollback", default=None,
                         help="rollback: re-upload this saved archive to both functions")

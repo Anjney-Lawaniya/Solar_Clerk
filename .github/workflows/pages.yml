@@ -33,6 +33,10 @@ jobs:
       - name: Build
         working-directory: web
         run: npm run build
+        env:
+          # The live Sydney API. The page calls it when it answers and falls back
+          # to the bundled replay when it does not, so the link always works.
+          VITE_API_BASE_URL: https://pixolm0ztg.execute-api.ap-southeast-2.amazonaws.com
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

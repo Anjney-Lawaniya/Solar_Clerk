@@ -1,6 +1,6 @@
 # Solar_Clerk/scripts/smoke.ps1
 # powershell -ExecutionPolicy Bypass -File scripts/smoke.ps1
-# powershell -ExecutionPolicy Bypass -File scripts/smoke.ps1 -BaseUrl https://xxxx.execute-api.ap-south-1.amazonaws.com
+# powershell -ExecutionPolicy Bypass -File scripts/smoke.ps1 -BaseUrl https://xxxx.execute-api.ap-southeast-2.amazonaws.com
 <#
 .SYNOPSIS
     Solar Clerk end-to-end smoke: health, a pinned preset run, the evidence list, a
