@@ -61,7 +61,13 @@ export type BriefStyle = "fixed" | "nova_ids";
 export type EvidenceStatus = "saved" | "disabled" | "unavailable";
 export type SoilMode = "static" | "hsu" | "unknown";
 export type MountCase = "open_rack_glass_polymer" | "close_mount_glass_glass";
-export type ImportStatusValue = "PENDING" | "REVIEW_REQUIRED" | "REFUSED";
+/**
+ * Statuses the browser accepts on `GET /v1/imports/{id}`. `PROCESSING` is the
+ * internal state a worker writes when it claims a job; the wire may carry it while
+ * a worker holds the claim, so the client accepts it and polls on, exactly as for
+ * `PENDING`. `REVIEW_REQUIRED` and `REFUSED` are the only terminal values.
+ */
+export type ImportStatusValue = "PENDING" | "PROCESSING" | "REVIEW_REQUIRED" | "REFUSED";
 
 /** Stable codes the UI turns into its own strings; never a raw provider message. */
 export const WARNING_CODES = [
@@ -353,8 +359,9 @@ export interface ImportAccepted {
 export interface ImportStatus {
   v: typeof CONTRACT_VERSION;
   import_id: string;
+  /** PROCESSING is not terminal: keep polling until REVIEW_REQUIRED or REFUSED. */
   status: ImportStatusValue;
-  /** Null while PENDING and for REVIEW_REQUIRED; a reason code when REFUSED. */
+  /** Null while PENDING or PROCESSING and for REVIEW_REQUIRED; a reason code when REFUSED. */
   reason: RefusalReason | null;
   /** Normalized rows for REVIEW_REQUIRED; empty otherwise. */
   rows: ReadingRow[];
@@ -655,7 +662,10 @@ export async function startImport(
   return { v: CONTRACT_VERSION, import_id: parsed["import_id"], status: "PENDING" };
 }
 
-/** `GET /v1/imports/{id}`. A refused import is a successful status read. */
+/**
+ * `GET /v1/imports/{id}`. A refused import is a successful status read. The body may
+ * report `PROCESSING` while a worker holds the claim, which is a valid poll answer.
+ */
 export async function readImport(importId: string, signal?: AbortSignal): Promise<ImportStatus> {
   const parsed = asRecord(
     await requestJson({
@@ -670,7 +680,12 @@ export async function readImport(importId: string, signal?: AbortSignal): Promis
   if (parsed["v"] !== CONTRACT_VERSION || typeof status !== "string") {
     throw new SolarClerkError("UNAVAILABLE", "The import status does not match contract v1.", {});
   }
-  if (status !== "PENDING" && status !== "REVIEW_REQUIRED" && status !== "REFUSED") {
+  if (
+    status !== "PENDING" &&
+    status !== "PROCESSING" &&
+    status !== "REVIEW_REQUIRED" &&
+    status !== "REFUSED"
+  ) {
     throw new SolarClerkError("UNAVAILABLE", "The import status is not a v1 status.", {});
   }
   const rows = Array.isArray(parsed["rows"]) ? (parsed["rows"] as ReadingRow[]) : [];
@@ -688,8 +703,11 @@ export async function readImport(importId: string, signal?: AbortSignal): Promis
  * Poll an import for at most 30 seconds with backoff, then stop and say so.
  *
  * REVIEW_REQUIRED and REFUSED are terminal: the extraction finished and the browser
- * must show the review grid or the refusal, not keep polling. Running out of budget
- * is a client timeout, reported as such so the UI can offer a manual resume.
+ * must show the review grid or the refusal, not keep polling. PENDING and PROCESSING
+ * are both answers that mean "not yet": the worker claims a job by writing PROCESSING
+ * before it calls the AI gate, so a poll can land in that window and must continue on
+ * the same backoff and budget instead of failing. Running out of budget is a client
+ * timeout, reported as such so the UI can offer a manual resume.
  */
 export async function pollImport(
   importId: string,
@@ -708,7 +726,7 @@ export async function pollImport(
   for (;;) {
     const status = await readImport(importId, options.signal);
     options.onStatus?.(status);
-    if (status.status !== "PENDING") return status;
+    if (status.status !== "PENDING" && status.status !== "PROCESSING") return status;
 
     const elapsed = now() - started;
     if (elapsed + delay > budget) {

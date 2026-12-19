@@ -795,8 +795,13 @@ def _imports(body, headers) -> dict:
                                   byte_size=len(request.data))
     if not created.get("created"):
         # Same key, same session: the frozen 202 body, no second upload or execution.
+        # PROCESSING is the worker's internal claim, so it never reaches the wire here
+        # either: the 202 body carries only the documented v1 values.
+        status = str(created.get("status") or "PENDING")
+        if status == "PROCESSING":
+            status = "PENDING"
         return _json(202, {"v": CONTRACT_VERSION, "import_id": import_id,
-                           "status": str(created.get("status") or "PENDING")})
+                           "status": status})
     object_key = ""
     try:
         object_key = store.stage_image(import_id, request.data, request.mime)
@@ -812,7 +817,13 @@ def _imports(body, headers) -> dict:
 
 def _import_status(import_id: str, headers) -> dict:
     session = _session(headers)
-    return _json(200, get_store().get_import(session, import_id))
+    body = get_store().get_import(session, import_id)
+    # PROCESSING is internal: it means a worker holds the claim. The v1 wire carries
+    # only PENDING, REVIEW_REQUIRED and REFUSED, so a claimed job reads as PENDING
+    # until it finishes. The stored row keeps PROCESSING untouched.
+    if body.get("status") == "PROCESSING":
+        body = dict(body, status="PENDING")
+    return _json(200, body)
 
 
 def _evidence(headers) -> dict:
@@ -1139,6 +1150,27 @@ def _selfcheck() -> int:
             ok("same key returns the same job",
                json.loads(_call("POST", "/v1/imports", upload, session=session,
                                 key=key)["body"])["import_id"] == job["import_id"])
+
+            # A claimed job is PROCESSING inside the store; the wire must still say
+            # PENDING, so a client that knows only the documented values polls on.
+            claimed_id = "imp_" + other
+            get_store().create_import(session, claimed_id, object_key="",
+                                      mime="image/png", byte_size=len(png))
+            claim = get_store().claim_import(claimed_id, "")
+            ok("worker claim sets PROCESSING in the store",
+               claim.claimed and claim.status == "PROCESSING"
+               and get_store().get_import(session, claimed_id)["status"] == "PROCESSING")
+            claimed_wire = json.loads(_call("GET", f"/v1/imports/{claimed_id}",
+                                           session=session)["body"])
+            ok("a PROCESSING job reads as PENDING over the wire",
+               claimed_wire["status"] == "PENDING" and claimed_wire["reason"] is None
+               and claimed_wire["rows"] == [])
+            ok("the wire read leaves the claim in place",
+               get_store().get_import(session, claimed_id)["status"] == "PROCESSING")
+            repeat = json.loads(_call("POST", "/v1/imports", upload, session=session,
+                                     key=other)["body"])
+            ok("a claimed job's repeat key also reads PENDING",
+               repeat["import_id"] == claimed_id and repeat["status"] == "PENDING")
 
             target = Path(directory) / "replay.json"
             emit_replay(target)
