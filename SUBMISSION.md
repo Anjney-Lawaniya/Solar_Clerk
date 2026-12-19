@@ -83,6 +83,10 @@ Being precise about this matters more than looking impressive.
 
 **Reproducibility.** A replay that changes between runs is not evidence. Every fixture is pinned with a hash, and `--emit-replay` reproduces the committed `web/public/replay.json` byte for byte.
 
+## How it was tested
+
+A probe harness was written alongside the build rather than after it. `python qa/run_all.py` runs fifteen suites and about 1,135 probes against the API, the planner and the physics, the model parser, the page in a real browser and the deployed stack, then writes a report folder and a zip of it. Every probe declares its expected value before it runs, so a verdict cannot be reworded once the output is in, and every suite carries a probe that breaks the thing under test to prove the assertion bites. Findings were fixed rather than documented wherever the fix was cheap. Two that hand testing had missed: the local server answered a wrong verb with an HTML page and no CORS while the deployed API answered the JSON envelope, and one missing wire field made the page print NaN and leave the Why panel blank. Breaking the source thirty eight ways then showed the original tests caught only fourteen of the breaks, and the gap tests written from those survivors now catch thirty four.
+
 ## What is next
 
 - **Turn Bedrock on, with a budget keyed to the caller.** Nova Lite extraction is wired and tested; the deployed function has it off because the current budget is global, so the first 66 requests of a day would spend it for everyone.

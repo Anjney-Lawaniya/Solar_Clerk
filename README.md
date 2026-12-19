@@ -29,6 +29,8 @@ One ledger, five decisions, kept in the same place:
 
 The first screen shows one action, the evidence behind it, and what would change the advice. Everything is advisory. No fault diagnosis, no switching, and no instruction to open an inverter.
 
+![The first screen: pick a demo run, or upload your own readings](docs/screenshots/start.png)
+
 How the numbers are made:
 
 - **Weather.** Hourly global tilted irradiance, temperature, wind and rain from Open-Meteo: the forecast API for the next days, the archive API for the past. Each pinned fixture records its URL and SHA-256 in `data/manifest.json`.
@@ -205,6 +207,29 @@ portable set above:
   refusal, and an unusable image ending `REFUSED`.
 
 Both scripts are in `scripts/` and neither is exercised by the test suite in `tests/`.
+
+## How it is tested
+
+`python qa/run_all.py` is the whole harness: one command, fifteen suites, about
+1,135 probes. It starts the local backend on a free port, runs every suite that
+exists, and writes a report folder with a `summary.md`, a `summary.json`, a
+`run_meta.json` and one folder per suite, plus a zip of that folder.
+
+- **What it covers.** The API surface, the planner and the physics, the model
+  parser and its refusal path, the page in a real browser with one wire field
+  mutated at a time, the deployed stack field by field, the judge's path end to
+  end, and a mutation set over the source.
+- **A verdict cannot be reworded.** Every probe writes its claim, input, expected
+  value and pass condition to disk before it runs, and adds the verdict after. The
+  expectation is on record before the output exists.
+- **Every suite can fail.** Each one carries meta-probes that deliberately break
+  the thing under test and show the assertion catching it. A probe that cannot be
+  shown to fail is reported as flawed, not green.
+- **The judge path passes end to end** against the deployed page, 21 of 21 probes,
+  from the link a judge opens to the printed installer sheet.
+- **The tests are tested.** 34 of the 38 deliberate mutations of the source are
+  caught, up from 14 before the gap tests were written from the survivors.
+  `qa/README.md` documents the contract and how to add a suite.
 
 ## Security posture
 
