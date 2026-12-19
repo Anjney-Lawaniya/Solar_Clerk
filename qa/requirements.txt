@@ -1,0 +1,3 @@
+# No third-party dependencies. The backend is standard library only, and every
+# probe uses http.client, json and pathlib. Listed here so the one-shot runner can
+# install anything a later suite needs without changing the command.
