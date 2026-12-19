@@ -11,8 +11,8 @@
  *
  * Two inputs, one client. A preset run sends `v`, `source`, `save_evidence` and
  * `tariff_inr_kwh` only; a CSV or reviewed-import run sends its own site, battery,
- * load and soil blocks. The preset types below make that split impossible to get
- * wrong by accident.
+ * load and soil blocks; a live run sends its own site block inside `source` and no
+ * rows at all. The types below make that split impossible to get wrong by accident.
  *
  * Privacy: `X-Solar-Session` is a bearer capability, not a login. It is created once
  * with `crypto.randomUUID()`, kept in `sessionStorage`, sent only as a header and
@@ -174,6 +174,12 @@ export interface ReviewedImportSource {
   rows: ReadingRow[];
 }
 
+/** A live source: the caller's own geometry, and today's forecast for it. */
+export interface LiveSource {
+  kind: "live";
+  site: SiteBlock;
+}
+
 /** A preset run: the locked preset supplies every block but these four properties. */
 export interface PresetRunRequest {
   v: typeof CONTRACT_VERSION;
@@ -195,7 +201,19 @@ export interface CustomRunRequest {
   save_evidence: boolean;
 }
 
-export type RunRequest = PresetRunRequest | CustomRunRequest;
+/**
+ * A live run: the caller's own site block and today's forecast for that geometry.
+ * No battery, load or soil travels with it, because a live run has no measured day
+ * to calibrate them against. Same four body properties as a preset run.
+ */
+export interface LiveRunRequest {
+  v: typeof CONTRACT_VERSION;
+  source: LiveSource;
+  save_evidence: boolean;
+  tariff_inr_kwh: number | null;
+}
+
+export type RunRequest = PresetRunRequest | CustomRunRequest | LiveRunRequest;
 
 // --------------------------------------------------------------------------- //
 // Result (section 5, "POST /v1/runs result keys")

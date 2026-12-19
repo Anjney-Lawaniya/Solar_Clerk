@@ -15,6 +15,13 @@
  * battery, appliance or soiling model. Those blocks are nullable in the contract, and
  * sending them as null is what keeps a preset's 7 kWh battery out of a stranger's
  * ledger: the panels that need one then say so.
+ *
+ * Location. Nothing is asked of the browser on load. The visitor presses the location
+ * button, and only then does this module call `getCurrentPosition`, resolve the
+ * coordinates to a place name, and run today's forecast for that geometry as a live
+ * source. Until that happens every request uses the pinned Delhi geometry exactly as
+ * before, and if the live route is refused the page falls back to the demo run with
+ * the reason written where the visitor can read it.
  */
 
 import {
@@ -31,6 +38,7 @@ import {
 import type {
   CustomRunRequest,
   EvidenceItem,
+  LiveRunRequest,
   PresetId,
   PresetRunRequest,
   ReadingRow,
@@ -47,6 +55,7 @@ import { mountActions, actionLabel } from "./view_actions";
  * The site block a custom run uses. Geometry and the SAPM case come from the locked
  * delhi-fog preset in `data/presets.json`; the DC and AC ratings are the user's own,
  * from the Start panel. Nothing else is borrowed: battery, load and soil go as null.
+ * Once the visitor grants a location, `located` replaces the pinned geometry.
  */
 const SITE_PROFILE = {
   lat: 28.61,
@@ -58,6 +67,32 @@ const SITE_PROFILE = {
   gamma_c: -0.0047,
   inverter_eff: 0.96,
 } as const;
+
+/** The sentence the page ships with: the pinned Delhi demo geometry. */
+const DEFAULT_PROFILE_SENTENCE =
+  "Your own readings run on this site: 28.61 N, 77.21 E, 217 m, 25 tilt, 180 azimuth, " +
+  "open-rack glass/polymer, and the DC and AC ratings you set. No battery, appliance " +
+  "or soiling model is attached to them, so the panels that need one say so instead " +
+  "of guessing.";
+
+/** A free reverse geocoder that answers with CORS headers, so a browser may call it. */
+const GEOCODE_URL = "https://api.bigdatacloud.net/data/reverse-geocode-client";
+/** Open-Meteo's own elevation for a coordinate, used when the browser gives none. */
+const ELEVATION_URL = "https://api.open-meteo.com/v1/elevation";
+const LOCATION_TIMEOUT_MS = 12_000;
+const LOOKUP_TIMEOUT_MS = 6_000;
+
+interface LocatedSite {
+  lat: number;
+  lon: number;
+  /** Metres: the browser's altitude first, the provider's elevation second. */
+  alt_m: number | null;
+  /** Null when the reverse lookup failed; the page then shows coordinates only. */
+  place: string | null;
+}
+
+/** The visitor's own site, or null until they grant a location. */
+let located: LocatedSite | null = null;
 
 interface AppState {
   result: RunResult | null;
@@ -87,6 +122,13 @@ const state: AppState = {
 const offlineBanner = document.getElementById("offline-banner");
 const offlineDetail = document.getElementById("offline-detail");
 const offlineRetry = document.getElementById("offline-retry");
+
+/** The location button and its one line of feedback; the markup belongs to the view. */
+const useLocationButton = document.getElementById("use-location");
+const locationStatus = document.getElementById("location-status");
+/** Either element may carry the site sentence: the span inside it, or the paragraph. */
+const siteProfile =
+  document.getElementById("site-profile-text") ?? document.getElementById("site-profile");
 
 const inputView = mountInputWhy({
   onEvent: (event: InputEvent): void => {
@@ -120,10 +162,15 @@ function presetRequest(preset: PresetId): PresetRunRequest {
 }
 
 function siteBlock(ratings: SiteRatings): SiteBlock {
+  return siteBlockFor(ratings, located);
+}
+
+/** The site block for a custom run: the pinned demo geometry until a location lands. */
+function siteBlockFor(ratings: SiteRatings, site: LocatedSite | null): SiteBlock {
   return {
-    lat: SITE_PROFILE.lat,
-    lon: SITE_PROFILE.lon,
-    alt_m: SITE_PROFILE.alt_m,
+    lat: site === null ? SITE_PROFILE.lat : site.lat,
+    lon: site === null ? SITE_PROFILE.lon : site.lon,
+    alt_m: site === null ? SITE_PROFILE.alt_m : site.alt_m,
     tilt_deg: SITE_PROFILE.tilt_deg,
     az_north_deg: SITE_PROFILE.az_north_deg,
     dc_kwp: ratings.dc_kwp,
@@ -131,6 +178,16 @@ function siteBlock(ratings: SiteRatings): SiteBlock {
     mount: SITE_PROFILE.mount,
     gamma_c: SITE_PROFILE.gamma_c,
     inverter_eff: SITE_PROFILE.inverter_eff,
+  };
+}
+
+/** A live run: the caller's geometry and today's forecast, with no readings behind it. */
+function liveRequest(ratings: SiteRatings, site: LocatedSite): LiveRunRequest {
+  return {
+    v: CONTRACT_VERSION,
+    source: { kind: "live", site: siteBlockFor(ratings, site) },
+    save_evidence: false,
+    tariff_inr_kwh: inputView.tariff(),
   };
 }
 
@@ -274,6 +331,222 @@ async function copyBrief(): Promise<void> {
 }
 
 // --------------------------------------------------------------------------- //
+// Location: the visitor's own site, resolved on a click and never on load
+// --------------------------------------------------------------------------- //
+
+function setLocationStatus(message: string, tone: "idle" | "ok" | "warn"): void {
+  if (locationStatus === null) return;
+  locationStatus.textContent = message;
+  locationStatus.dataset["tone"] = tone;
+}
+
+function describePositionError(error: GeolocationPositionError): string {
+  if (error.code === error.PERMISSION_DENIED) {
+    return "Location was not shared, so the page keeps the Delhi demo site.";
+  }
+  if (error.code === error.POSITION_UNAVAILABLE) {
+    return "The browser could not fix a position, so the page keeps the Delhi demo site.";
+  }
+  return "The location request timed out, so the page keeps the Delhi demo site.";
+}
+
+/** One position fix, asked for only when the visitor presses the button. */
+function currentPosition(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    try {
+      navigator.geolocation.getCurrentPosition(
+        resolve,
+        (error) => {
+          reject(new Error(describePositionError(error)));
+        },
+        { enableHighAccuracy: false, timeout: LOCATION_TIMEOUT_MS, maximumAge: 300_000 },
+      );
+    } catch {
+      reject(new Error("This browser does not offer a location."));
+    }
+  });
+}
+
+/** A JSON GET with a deadline, because a slow lookup must not hold the page. */
+async function fetchJsonObject(url: string): Promise<Record<string, unknown> | null> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => {
+    controller.abort();
+  }, LOOKUP_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) return null;
+    const body: unknown = await response.json();
+    return typeof body === "object" && body !== null ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+/** City or district, then state, then country. Never a made-up name. */
+function placeFrom(answer: Record<string, unknown>): string | null {
+  const parts: string[] = [];
+  const add = (value: unknown): void => {
+    if (typeof value !== "string") return;
+    const trimmed = value.trim();
+    if (trimmed === "" || parts.includes(trimmed)) return;
+    parts.push(trimmed);
+  };
+  // Locality first: a town inside a district is a truer answer than the district seat.
+  add(answer["locality"]);
+  add(answer["city"]);
+  add(answer["principalSubdivision"]);
+  add(answer["countryName"]);
+  return parts.length === 0 ? null : parts.join(", ");
+}
+
+function elevationFrom(answer: Record<string, unknown> | null): number | null {
+  if (answer === null) return null;
+  const values = answer["elevation"];
+  if (!Array.isArray(values) || values.length === 0) return null;
+  const first: unknown = values[0];
+  return typeof first === "number" && Number.isFinite(first) ? first : null;
+}
+
+function formatLat(lat: number): string {
+  return `${Math.abs(lat).toFixed(2)} ${lat < 0 ? "S" : "N"}`;
+}
+
+function formatLon(lon: number): string {
+  return `${Math.abs(lon).toFixed(2)} ${lon < 0 ? "W" : "E"}`;
+}
+
+/** The site sentence above the Start panel, from the resolved place. */
+function renderSiteProfile(): void {
+  if (siteProfile === null) return;
+  if (located === null) {
+    siteProfile.textContent = DEFAULT_PROFILE_SENTENCE;
+    return;
+  }
+  const place = located.place === null ? "" : `${located.place} `;
+  const altitude = located.alt_m === null ? "" : `, ${Math.round(located.alt_m)} m`;
+  siteProfile.textContent =
+    `Your readings run on this site: ${place}(${formatLat(located.lat)}, ` +
+    `${formatLon(located.lon)}${altitude}), ${SITE_PROFILE.tilt_deg} tilt, ` +
+    `${SITE_PROFILE.az_north_deg} azimuth, open-rack glass/polymer, and the DC and AC ` +
+    "ratings you set.";
+}
+
+function siteName(site: LocatedSite): string {
+  return site.place === null ? "your coordinates" : site.place;
+}
+
+/**
+ * Run today's forecast for the resolved site.
+ *
+ * The deployed backend may not carry the live route yet, so a refusal or an
+ * unreachable API falls back to the demo run and says why in one line. The
+ * coordinates are kept, so a CSV upload after a fallback still runs on the real site.
+ */
+async function runLive(site: LocatedSite): Promise<void> {
+  if (state.busy) return;
+  setBusy(true);
+  const name = siteName(site);
+  const request = liveRequest(inputView.ratings(), site);
+  inputView.setStatus(`Running today's forecast for ${name}.`, "idle");
+  let result: RunResult | null = null;
+  let fallback: string | null = null;
+  try {
+    result = await submitRun(request);
+  } catch (error) {
+    fallback = isUnreachable(error)
+      ? "The API could not be reached"
+      : "The API does not accept a live run yet";
+  } finally {
+    setBusy(false);
+  }
+  if (result === null) {
+    // Nothing was accepted, so the page shows the demo run and says why, once.
+    if (siteProfile !== null) siteProfile.textContent = DEFAULT_PROFILE_SENTENCE;
+    setLocationStatus(
+      `${fallback ?? "The live run did not answer"}, so this is the Delhi demo run ` +
+        `instead of today's sky for ${name}. Upload your readings as CSV to run them ` +
+        "on this site.",
+      "warn",
+    );
+    runPreset("delhi-fog");
+    return;
+  }
+  state.result = result;
+  state.provenance = "api";
+  state.request = request;
+  state.preset = null;
+  state.rows = null;
+  state.reviewedImportId = null;
+  paint(result, "api");
+  showOffline(false, result);
+  inputView.noteSourceInUse(`today's forecast for ${name}`);
+  inputView.setStatus(
+    `Ran today's forecast for ${name}. Weather is live; there are no meter readings ` +
+      `behind it yet, so this is a plan for the sky above the site, not a measured day. ` +
+      `Action: ${actionLabel(result.action.code)}.`,
+    "ok",
+  );
+  setLocationStatus(
+    `Live run for ${name}: today's forecast, no measured readings behind it.`,
+    "ok",
+  );
+  await refreshEvidence();
+}
+
+/** The whole click: one fix, one place name, one live run. */
+async function locateAndRun(): Promise<void> {
+  if (state.busy) return;
+  setLocationStatus("Asking the browser for your location.", "idle");
+  let position: GeolocationPosition;
+  try {
+    position = await currentPosition();
+  } catch (error) {
+    setLocationStatus(
+      error instanceof Error
+        ? error.message
+        : "Location was not shared, so the page keeps the Delhi demo site.",
+      "warn",
+    );
+    return;
+  }
+  const { latitude, longitude, altitude } = position.coords;
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    setLocationStatus(
+      "The browser returned no usable coordinates, so the page keeps the Delhi demo site.",
+      "warn",
+    );
+    return;
+  }
+  setLocationStatus(
+    `Location fixed at ${formatLat(latitude)}, ${formatLon(longitude)}. Looking up the place name.`,
+    "idle",
+  );
+  const browserAltitude = altitude !== null && Number.isFinite(altitude) ? altitude : null;
+  const coords = `latitude=${latitude.toFixed(4)}&longitude=${longitude.toFixed(4)}`;
+  const [geocode, providerElevation] = await Promise.all([
+    fetchJsonObject(`${GEOCODE_URL}?${coords}&localityLanguage=en`),
+    browserAltitude === null
+      ? fetchJsonObject(`${ELEVATION_URL}?${coords}`)
+      : Promise.resolve(null),
+  ]);
+  const metres = browserAltitude ?? elevationFrom(providerElevation);
+  located = {
+    lat: latitude,
+    lon: longitude,
+    alt_m: metres === null ? null : Math.round(metres),
+    place: geocode === null ? null : placeFrom(geocode),
+  };
+  renderSiteProfile();
+  await runLive(located);
+}
+
+// --------------------------------------------------------------------------- //
 // Running
 // --------------------------------------------------------------------------- //
 
@@ -290,7 +563,11 @@ async function run(request: RunRequest, note: string): Promise<void> {
     showOffline(outcome.provenance === "static", outcome.result);
     if (outcome.provenance === "api") {
       const source =
-        request.source.kind === "preset" ? `preset ${request.source.preset_id}` : `your own readings`;
+        request.source.kind === "preset"
+          ? `preset ${request.source.preset_id}`
+          : request.source.kind === "live"
+            ? "today's forecast for your site"
+            : "your own readings";
       inputView.setStatus(
         `Ran ${source}. Action: ${actionLabel(outcome.result.action.code)}, clock ${friendlyClock(outcome.result.as_of)}.`,
         "ok",
@@ -377,6 +654,10 @@ async function handleInput(event: InputEvent): Promise<void> {
       return;
     case "tariff": {
       if (state.request === null) return;
+      if (state.request.source.kind === "live" && located !== null) {
+        void runLive(located);
+        return;
+      }
       if (state.preset !== null) {
         void run(presetRequest(state.preset), "Re-running with the new numbers.");
         return;
@@ -432,7 +713,15 @@ offlineRetry?.addEventListener("click", () => {
     runPreset("delhi-fog");
     return;
   }
+  if (request.source.kind === "live" && located !== null) {
+    void runLive(located);
+    return;
+  }
   void run(request, "Trying the API again.");
+});
+
+useLocationButton?.addEventListener("click", () => {
+  void locateAndRun();
 });
 
 void bootstrap();

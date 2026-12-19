@@ -123,6 +123,36 @@ function shortDay(value: string): string {
   }).format(parsed);
 }
 
+/** The local calendar day of a wire timestamp, as YYYY-MM-DD. */
+function isoDay(value: string): string {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "undated";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: IST,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(parsed);
+}
+
+/**
+ * The name a browser gives the printed PDF. It comes from `document.title` at the
+ * moment of printing, so the sheet sets that title first: run date, then the short
+ * run id, then no spaces and no colons.
+ */
+function sheetFileName(result: RunResult | null): string {
+  if (result === null) return "Solar-Clerk_installer-sheet";
+  const short = result.run_id.replace(/^run[_-]/i, "").slice(0, 8).toLowerCase();
+  const suffix = short === "" ? "unidentified" : short;
+  return `Solar-Clerk_installer-sheet_${isoDay(result.as_of)}_run-${suffix}`;
+}
+
+/** One readable line for the healthy-reference figure, never a bare decimal. */
+function healthyText(day: HistoryDay | null): string {
+  if (day === null || day.healthy_tail === null) return "No 14-day reference";
+  return `${day.healthy_tail.toFixed(2)} of ${day.reference_n} reference days`;
+}
+
 // --------------------------------------------------------------------------- //
 // Words for codes: the page never prints a raw enum where a sentence will do
 // --------------------------------------------------------------------------- //
@@ -431,6 +461,17 @@ function latestEligible(days: HistoryDay[]): HistoryDay | null {
   return days[days.length - 1] ?? null;
 }
 
+/** The engine's own record of the run, kept verbatim for an installer or a judge. */
+function wireLine(result: RunResult | null): string {
+  if (result === null) return "No run loaded.";
+  const latest = latestEligible(result.history_days);
+  const tail =
+    latest === null || latest.healthy_tail === null
+      ? "healthy_tail=null (no matching 14-day reference)"
+      : `healthy_tail=${latest.healthy_tail.toFixed(2)} (n=${latest.reference_n})`;
+  return `run=${result.run_id} model=${result.model_rev} action=${result.action.code} severity=${result.action.severity} ${tail} as_of=${result.as_of} warnings=${result.warnings.length === 0 ? "none" : result.warnings.join(",")}`;
+}
+
 // --------------------------------------------------------------------------- //
 // Mount
 // --------------------------------------------------------------------------- //
@@ -443,6 +484,10 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
   const metaRun = byId<HTMLElement>("meta-run");
   const metaClock = byId<HTMLElement>("meta-clock");
   const metaModel = byId<HTMLElement>("meta-model");
+  const metaAction = byId<HTMLElement>("meta-action");
+  const metaSeverity = byId<HTMLElement>("meta-severity");
+  const metaHealthy = byId<HTMLElement>("meta-healthy");
+  const headlineRaw = byId<HTMLParagraphElement>("headline-raw");
   const warningList = byId<HTMLDivElement>("warning-list");
 
   const backupEmpty = byId<HTMLParagraphElement>("backup-empty");
@@ -493,6 +538,16 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
   const sheetAction = byId<HTMLParagraphElement>("sheet-action");
   const sheetCodes = byId<HTMLParagraphElement>("sheet-codes");
   const sheetProvenance = byId<HTMLParagraphElement>("sheet-provenance");
+  const sheetRun = byId<HTMLElement>("sheet-run");
+  const sheetModel = byId<HTMLElement>("sheet-model");
+  const sheetActionCode = byId<HTMLElement>("sheet-action-code");
+  const sheetSeverity = byId<HTMLElement>("sheet-severity");
+  const sheetHealthy = byId<HTMLElement>("sheet-healthy");
+  const sheetClock = byId<HTMLElement>("sheet-clock");
+  const sheetWarnings = byId<HTMLDivElement>("sheet-warnings");
+
+  /** The result on screen, so the print action can name the file it produces. */
+  let currentResult: RunResult | null = null;
 
   copyButton.addEventListener("click", () => {
     handlers.onCopyBrief();
@@ -501,6 +556,16 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
     handlers.onSaveReceipt();
   });
   printButton.addEventListener("click", () => {
+    // A printed sheet takes its filename from the document title, so the title is
+    // the run for as long as the print dialog is open and then put back.
+    const previousTitle = document.title;
+    document.title = sheetFileName(currentResult);
+    const restore = (): void => {
+      document.title = previousTitle;
+      window.removeEventListener("afterprint", restore);
+    };
+    window.addEventListener("afterprint", restore);
+    window.setTimeout(restore, 60000);
     handlers.onPrint();
   });
 
@@ -515,35 +580,17 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
     text(saveButton, available ? "Save receipt" : `Save receipt (${reason})`);
   };
 
-  const renderHeadline = (result: RunResult | null): void => {
-    if (result === null) {
-      headlineCode.replaceChildren(document.createTextNode("No run loaded"));
-      headlineSeverity.className = "badge badge--idle";
-      text(headlineSeverity, "Not evaluated");
-      text(headlineEn, "Run a preset to see tonight's action.");
-      text(headlineHi, "आज रात का सुझाव देखने के लिए कोई प्रीसेट चलाएँ।");
-      text(metaRun, "not loaded");
-      text(metaClock, "not loaded");
-      text(metaModel, "not loaded");
-      warningList.replaceChildren();
+  /** Warnings as chips: the code for a technician, the sentence for everyone else. */
+  const warningChips = (container: HTMLElement, warnings: WarningCode[]): void => {
+    container.replaceChildren();
+    if (warnings.length === 0) {
+      const none = document.createElement("span");
+      none.className = "fineprint";
+      none.textContent = "None attached to this run.";
+      container.append(none);
       return;
     }
-    const label = ACTION_LABEL[result.action.code];
-    headlineCode.replaceChildren(document.createTextNode(`${label} `));
-    const code = document.createElement("span");
-    code.className = "mono";
-    code.textContent = result.action.code;
-    headlineCode.append(code);
-    headlineSeverity.className = `badge badge--${result.action.severity}`;
-    text(headlineSeverity, result.action.severity);
-    text(headlineEn, result.brief.en);
-    text(headlineHi, result.brief.hi);
-    text(metaRun, result.run_id);
-    text(metaClock, dayClock(result.as_of));
-    text(metaModel, result.model_rev);
-
-    warningList.replaceChildren();
-    for (const warning of result.warnings) {
+    for (const warning of warnings) {
       const chip = document.createElement("span");
       chip.className = "warning";
       const codeNode = document.createElement("span");
@@ -552,8 +599,41 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
       const sentence = document.createElement("span");
       sentence.textContent = WARNING_TEXT[warning];
       chip.append(codeNode, sentence);
-      warningList.append(chip);
+      container.append(chip);
     }
+  };
+
+  const renderHeadline = (result: RunResult | null): void => {
+    if (result === null) {
+      text(headlineCode, "No run loaded");
+      headlineSeverity.className = "badge badge--idle";
+      text(headlineSeverity, "Not evaluated");
+      text(headlineEn, "Run a preset to see tonight's action.");
+      text(headlineHi, "आज रात का सुझाव देखने के लिए कोई प्रीसेट चलाएँ।");
+      text(metaRun, "not loaded");
+      text(metaClock, "not loaded");
+      text(metaModel, "not loaded");
+      text(metaAction, "not loaded");
+      text(metaSeverity, "not evaluated");
+      text(metaHealthy, "not loaded");
+      text(headlineRaw, "No run loaded.");
+      warningList.replaceChildren();
+      return;
+    }
+    const label = ACTION_LABEL[result.action.code];
+    text(headlineCode, label);
+    headlineSeverity.className = `badge badge--${result.action.severity}`;
+    text(headlineSeverity, result.action.severity);
+    text(headlineEn, result.brief.en);
+    text(headlineHi, result.brief.hi);
+    text(metaRun, result.run_id);
+    text(metaClock, dayClock(result.as_of));
+    text(metaModel, result.model_rev);
+    text(metaAction, `${label} (${result.action.code})`);
+    text(metaSeverity, result.action.severity);
+    text(metaHealthy, healthyText(latestEligible(result.history_days)));
+    text(headlineRaw, wireLine(result));
+    warningChips(warningList, result.warnings);
   };
 
   const renderTonight = (result: RunResult | null): void => {
@@ -623,8 +703,15 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
       text(sheetWindow, "n/a");
       text(sheetGap, "n/a");
       text(sheetAction, "n/a");
+      text(sheetRun, "n/a");
+      text(sheetModel, "n/a");
+      text(sheetActionCode, "n/a");
+      text(sheetSeverity, "n/a");
+      text(sheetHealthy, "n/a");
+      text(sheetClock, "n/a");
       text(sheetCodes, "run=n/a model=n/a action=n/a");
       text(sheetProvenance, "Provenance: not loaded.");
+      sheetWarnings.replaceChildren();
       printRoot.replaceChildren();
       return;
     }
@@ -651,20 +738,20 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
         : `${kwh(latest.residual_kwh)} (${shortDay(latest.date)})`,
     );
     text(sheetAction, ACTION_LABEL[result.action.code]);
-    const tail =
-      latest === null || latest.healthy_tail === null
-        ? "healthy_tail=null (no matching 14-day reference)"
-        : `healthy_tail=${latest.healthy_tail.toFixed(2)} (n=${latest.reference_n})`;
-    text(
-      sheetCodes,
-      `run=${result.run_id} model=${result.model_rev} action=${result.action.code} severity=${result.action.severity} ${tail} as_of=${result.as_of} warnings=${result.warnings.length === 0 ? "none" : result.warnings.join(",")}`,
-    );
+    text(sheetRun, result.run_id);
+    text(sheetModel, result.model_rev);
+    text(sheetActionCode, `${ACTION_LABEL[result.action.code]} (${result.action.code})`);
+    text(sheetSeverity, result.action.severity);
+    text(sheetHealthy, healthyText(latest));
+    text(sheetClock, dayClock(result.as_of));
+    warningChips(sheetWarnings, result.warnings);
+    text(sheetCodes, wireLine(result));
     text(
       sheetProvenance,
       `Provenance: weather ${result.source.weather}, readings ${result.source.telemetry}. ${
         result.warnings.length === 0
           ? "No warnings."
-          : `${result.warnings.length} warning${result.warnings.length === 1 ? "" : "s"}, listed on screen and coded in the line above.`
+          : `${result.warnings.length} warning${result.warnings.length === 1 ? "" : "s"}, listed above and coded in the wire record.`
       }`,
     );
 
@@ -680,6 +767,7 @@ export function mountActions(handlers: ActionHandlers): ActionsView {
 
   return {
     render(result, _provenance): void {
+      currentResult = result;
       renderHeadline(result);
       renderTonight(result);
       renderWashShift(result);

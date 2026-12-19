@@ -749,7 +749,7 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
       return;
     }
 
-    const days: HistoryDay[] = result.history_days;
+    const days: HistoryDay[] = Array.isArray(result.history_days) ? result.history_days : [];
     const latest = days[days.length - 1];
     if (latest === undefined) {
       const empty = document.createElement("li");
@@ -757,6 +757,10 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
       empty.textContent = "This run has no measured days, so there is nothing to attribute.";
       waterfallList.append(empty);
       text(waterfallCaption, "Where the modelled energy went, from clear sky to the measured reading.");
+      text(
+        historyNote,
+        "No measured day came back with this run, so there is no gap to show. The ledger fills in as soon as a reading arrives.",
+      );
     } else {
       text(waterfallCaption, `${day(latest.date)}: from clear sky to the measured reading, in kWh.`);
       const scale = Math.max(latest.clear_kwh, latest.obs_kwh, latest.expected_kwh, 0.001);

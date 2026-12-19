@@ -21,8 +21,10 @@ Two inputs, one engine. A preset run reads the locked preset and its pinned repl
 fixture and passes the *preset* clock explicitly (three presets share the January
 archive at two clocks, so the fixture default is never trusted). A CSV or reviewed
 import run uses the caller's own site/battery/load/soil blocks and archive weather.
-Either way the same attribution, forecast, backup, shift and wash functions run, so
-a preset and a CSV reach the same ledger.
+A live run uses the caller's own site block and today's Open-Meteo forecast for that
+geometry, with no measured rows yet, so its history is empty and its labels say live
+weather over no readings. Either way the same attribution, forecast, backup, shift
+and wash functions run, so a preset and a CSV reach the same ledger.
 
 Import paths. With ``WORKFLOW_ENABLED`` on, ``POST /v1/imports`` stages the image,
 creates the job and starts the Step Functions execution, returning 202 immediately.
@@ -443,6 +445,32 @@ def _archive_or_replay(site_block, rows) -> tuple:
                    "Live weather is unavailable for these dates; use a preset or retry.")
 
 
+def _live_inputs(request) -> _Inputs:
+    """Today's forecast for the caller's own geometry, with no meter data behind it.
+
+    A live run has no measured day yet: ``rows`` and ``reference`` are empty, so the
+    ledger carries the forecast and the plan but no attribution history. The labels
+    say live weather over no readings, which is what it is; it is never labelled
+    ``replay`` and never carries the REPLAY warning.
+    """
+    geometry = attribution.geometry_from_site(request.site)
+    clock = _now()
+    try:
+        snapshot = weather.fetch_forecast(geometry)
+    except weather.WeatherError as error:
+        raise ApiError(error.code, "Live weather is unavailable for this site.") from None
+    url = weather.build_request_url(weather.FORECAST_URL, geometry,
+                                    weather.FORECAST_HOURLY,
+                                    days=weather.FORECAST_DAYS)
+    return _Inputs(
+        clock=clock, site=request.site, battery=request.battery, load=request.load,
+        soil=request.soil, rows=(), reference=(), hours=snapshot.hours,
+        weather_label="live", telemetry_label="none", fetched_at=_now(), urls=(url,),
+        tariff=request.tariff_inr_kwh, wash_cost=request.wash_cost_inr,
+        warnings=[],
+    )
+
+
 def _custom_inputs(request, store, session) -> _Inputs:
     rows = tuple(request.source.rows)
     if request.source.kind == "reviewed_import":
@@ -630,6 +658,8 @@ def execute(request, *, store=None, session=None, idempotency_key=None) -> dict:
         store = get_store()
     if request.source.kind == "preset":
         inputs = _preset_inputs(request)
+    elif request.source.kind == "live":
+        inputs = _live_inputs(request)
     else:
         inputs = _custom_inputs(request, store, session)
 
@@ -1038,6 +1068,26 @@ def _selfcheck() -> int:
             ok("run id is deterministic",
                json.loads(_call("POST", "/v1/runs", preset)["body"])["run_id"]
                == result["run_id"])
+
+            live = {"v": 1,
+                    "source": {"kind": "live",
+                               "site": {"lat": 25.59, "lon": 85.14, "alt_m": 53.0,
+                                        "tilt_deg": 25, "az_north_deg": 180,
+                                        "dc_kwp": 3, "ac_kw": 3,
+                                        "mount": "open_rack_glass_polymer",
+                                        "gamma_c": -0.0047, "inverter_eff": 0.96}},
+                    "save_evidence": False, "tariff_inr_kwh": None}
+            live_request = validate_run_request(live)
+            ok("live source validates",
+               live_request.source.kind == "live"
+               and live_request.site["lat"] == 25.59
+               and live_request.battery is None and live_request.source.rows == ())
+            refused = False
+            try:
+                validate_run_request(dict(live, site={"lat": 25.59, "lon": 85.14}))
+            except ContractError:
+                refused = True
+            ok("live source refuses a stray top-level site", refused)
 
             dust = json.loads(_call("POST", "/v1/runs", dict(
                 preset, source={"kind": "preset", "preset_id": "delhi-dust"}))["body"])

@@ -34,7 +34,7 @@ REFUSAL_REASONS = (
 PRESET_IDS = ("delhi-fog", "delhi-dust", "fault-sim", "clear-control")
 MOUNT_VALUES = ("open_rack_glass_polymer", "close_mount_glass_glass")
 SOIL_MODES = ("static", "hsu", "unknown")
-SOURCE_KINDS = ("preset", "csv", "reviewed_import")
+SOURCE_KINDS = ("preset", "csv", "reviewed_import", "live")
 IMPORT_MIMES = ("image/png", "image/jpeg")
 
 CSV_MAX_ROWS = 31
@@ -305,12 +305,17 @@ def check_rows_not_future(rows, today, field="source.rows"):
 
 @dataclass(frozen=True)
 class RunSource:
-    """One input variant. ``rows`` is ``(date, energy_kwh)`` pairs until validated."""
+    """One input variant. ``rows`` is ``(date, energy_kwh)`` pairs until validated.
+
+    ``site`` is set only for ``kind="live"``, where the caller's own geometry is the
+    whole input and there are no rows to bound it against.
+    """
 
     kind: str
     preset_id: str | None
     import_id: str | None
     rows: tuple
+    site: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -446,6 +451,11 @@ def _validate_source(body):
         _keys(source, "source", ("kind", "preset_id"))
         preset_id = _choice(source["preset_id"], "source.preset_id", PRESET_IDS)
         return RunSource(kind, preset_id, None, ())
+    if kind == "live":
+        # A live run carries its own site block: the geometry is the input, the clock
+        # is now, and there are no measured rows to attach to it.
+        _keys(source, "source", ("kind", "site"))
+        return RunSource(kind, None, None, (), _validate_site(source["site"]))
     if kind == "csv":
         _keys(source, "source", ("kind", "rows"))
         import_id = None
@@ -465,7 +475,7 @@ def _validate_source(body):
 
 
 def validate_run_request(body):
-    """Validate POST /v1/runs for preset, csv and reviewed_import variants."""
+    """Validate POST /v1/runs for preset, csv, reviewed_import and live variants."""
     _mapping(body, "body")
     if _int(body.get("v"), "v") != CONTRACT_VERSION:
         _bad("v", "Only contract version 1 is accepted.")
@@ -476,6 +486,13 @@ def validate_run_request(body):
         # Everything except v, source, save_evidence and tariff comes from the preset.
         _keys(body, "body", _PRESET_BODY_KEYS)
         return RunRequest(source, None, None, None, None, tariff, None, save_evidence)
+    if source.kind == "live":
+        # The site block travels inside the source, so the same four body keys apply.
+        # No battery, load or soil is accepted: a live run has no measured history to
+        # calibrate them against, and the panels that need one say so.
+        _keys(body, "body", _PRESET_BODY_KEYS)
+        return RunRequest(source, source.site, None, None, None, tariff, None,
+                          save_evidence)
     _keys(body, "body", _RUN_BODY_KEYS)
     site = _validate_site(body["site"])
     rows = normalize_energy_rows(source.rows, ac_kw=site["ac_kw"], dc_kwp=site["dc_kwp"],

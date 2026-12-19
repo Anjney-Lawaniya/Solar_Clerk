@@ -16,7 +16,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Solar Clerk: what your solar did, and what to do tonight</title>
+    <title>Solar Clerk</title>
     <meta
       name="description"
       content="See how much your rooftop solar made against what the weather allowed, what to do tonight, and what a wash or a load shift is worth."
@@ -28,80 +28,82 @@
   <body>
     <a class="skip-link" href="#start">Skip to tonight's action</a>
 
+    <!-- One bar: the mark, the title, the provenance badges, the date, the Data info
+         toggle and the six section links all sit in the same sun-tinted bar. The Data
+         info panel is positioned out of flow, so opening it never moves the toggle. -->
     <header class="site-header">
-      <div class="site-header__top">
-        <div class="brand">
-          <svg class="brand__mark" viewBox="0 0 44 44" role="img" aria-label="Solar Clerk: four solar panel tiles on a stand">
-            <rect x="4" y="6" width="17" height="13" rx="1.5" class="brand__tile" />
-            <rect x="23" y="6" width="17" height="13" rx="1.5" class="brand__tile" />
-            <rect x="4" y="21" width="17" height="13" rx="1.5" class="brand__tile" />
-            <rect x="23" y="21" width="17" height="13" rx="1.5" class="brand__tile" />
-            <path d="M22 34v5M15 41h14" class="brand__stand" />
-          </svg>
-          <div class="brand__text">
-            <p class="wordmark">Solar Clerk</p>
-            <h1 id="page-title">What your solar did, and what to do tonight</h1>
+      <div class="site-header__inner">
+        <div class="topbar">
+          <div class="brand">
+            <svg class="brand__mark" viewBox="0 0 44 44" role="img" aria-label="Solar Clerk: four solar panel tiles on a stand">
+              <rect x="4" y="6" width="17" height="13" rx="1.5" class="brand__tile" />
+              <rect x="23" y="6" width="17" height="13" rx="1.5" class="brand__tile" />
+              <rect x="4" y="21" width="17" height="13" rx="1.5" class="brand__tile" />
+              <rect x="23" y="21" width="17" height="13" rx="1.5" class="brand__tile" />
+              <path d="M22 34v5M15 41h14" class="brand__stand" />
+            </svg>
+            <div class="brand__text">
+              <p class="wordmark">Solar Clerk</p>
+              <h1 id="page-title">What your solar did, and what to do tonight</h1>
+            </div>
+          </div>
+
+          <!-- Provenance: two badges, the run date, and the long version one click away. -->
+          <div class="topbar__meta" role="group" aria-label="Where these numbers come from">
+            <span class="badge badge--replay" id="prov-weather">Replay</span>
+            <span class="badge badge--simulated" id="prov-telemetry">Simulated</span>
+            <span class="prov-strip__date" id="run-caption">No run yet</span>
+
+            <details class="prov-details">
+              <summary class="prov-details__toggle">Data info</summary>
+              <div class="prov-details__body">
+                <p class="prov-details__label" id="provenance-legend">Where these numbers come from</p>
+                <p class="prov-details__run">
+                  <span class="badge badge--idle" id="run-badge">No run loaded</span>
+                  <span id="run-detail">Pick a demo or upload your readings.</span>
+                </p>
+                <ul class="badge-list">
+                  <li>
+                    <span class="badge badge--replay">Replay</span>
+                    Archived weather on a pinned clock. Real provider data, not today's sky.
+                  </li>
+                  <li>
+                    <span class="badge badge--simulated">Simulated</span>
+                    Inverter readings are declared example values, not a meter export.
+                  </li>
+                  <li>
+                    <span class="badge badge--live">Live</span>
+                    Fetched from the provider for this run. Still a model, not a rooftop sensor.
+                  </li>
+                </ul>
+                <p class="fineprint" id="site-profile">
+                  <span id="site-profile-text">Location not set yet. Use my location on step 1.</span>
+                </p>
+              </div>
+            </details>
           </div>
         </div>
 
-        <!-- One compact line of provenance, with the long version one click away. -->
-        <div class="prov-strip" role="group" aria-label="Where these numbers come from">
-          <span class="badge badge--replay" id="prov-weather">Replay</span>
-          <span class="badge badge--simulated" id="prov-telemetry">Simulated</span>
-          <span class="prov-strip__date" id="run-caption">No run yet</span>
+        <nav class="site-nav" aria-label="Sections">
+          <ul>
+            <li><a href="#start">1 Start</a></li>
+            <li><a href="#headline">2 Tonight</a></li>
+            <li><a href="#why">3 Why</a></li>
+            <li><a href="#tonight">4 Battery</a></li>
+            <li><a href="#wash-shift">5 Wash or shift</a></li>
+            <li><a href="#evidence">6 Installer sheet</a></li>
+          </ul>
+        </nav>
 
-          <details class="prov-details">
-            <summary class="prov-details__toggle">Data info</summary>
-            <div class="prov-details__body">
-              <p class="prov-details__label" id="provenance-legend">Where these numbers come from</p>
-              <p class="prov-details__run">
-                <span class="badge badge--idle" id="run-badge">No run loaded</span>
-                <span id="run-detail">Pick a demo or upload your readings.</span>
-              </p>
-              <ul class="badge-list">
-                <li>
-                  <span class="badge badge--replay">Replay</span>
-                  Archived weather on a pinned clock. Real provider data, not today's sky.
-                </li>
-                <li>
-                  <span class="badge badge--simulated">Simulated</span>
-                  Inverter readings are declared example values, not a meter export.
-                </li>
-                <li>
-                  <span class="badge badge--live">Live</span>
-                  Fetched from the provider for this run. Still a model, not a rooftop sensor.
-                </li>
-              </ul>
-              <p class="fineprint" id="site-profile">
-                Your own readings run on this site: 28.61&deg; N, 77.21&deg; E, 217 m,
-                25&deg; tilt, 180&deg; azimuth, open-rack glass/polymer, and the DC and AC
-                ratings you set. No battery, appliance or soiling model is attached to
-                them, so the panels that need one say so instead of guessing.
-              </p>
-            </div>
-          </details>
-        </div>
+        <p class="banner banner--offline" id="offline-banner" hidden>
+          <strong>Showing a saved result.</strong>
+          <span id="offline-detail">
+            The API could not be reached, so this is the result saved from an earlier
+            run, not a live one. The numbers are real engine output.
+          </span>
+          <button type="button" class="button button--secondary button--small" id="offline-retry">Try the API again</button>
+        </p>
       </div>
-
-      <nav class="site-nav" aria-label="Sections">
-        <ul>
-          <li><a href="#start">1 Start</a></li>
-          <li><a href="#headline">2 Tonight</a></li>
-          <li><a href="#why">3 Why</a></li>
-          <li><a href="#tonight">4 Battery</a></li>
-          <li><a href="#wash-shift">5 Wash or shift</a></li>
-          <li><a href="#evidence">6 Installer sheet</a></li>
-        </ul>
-      </nav>
-
-      <p class="banner banner--offline" id="offline-banner" hidden>
-        <strong>Showing a saved result.</strong>
-        <span id="offline-detail">
-          The API could not be reached, so this is the result saved from an earlier
-          run, not a live one. The numbers are real engine output.
-        </span>
-        <button type="button" class="button button--secondary button--small" id="offline-retry">Try the API again</button>
-      </p>
     </header>
 
     <main>
@@ -135,6 +137,20 @@
                 <span class="chip__hint">Clean array, ordinary day</span>
               </button>
             </div>
+          </fieldset>
+
+          <!-- The site: the coordinates every run is modelled at. The button and its
+               status line are wired by src/main.ts. -->
+          <fieldset class="control-group">
+            <legend>Your site</legend>
+            <div class="site-locate">
+              <button type="button" class="button button--secondary" id="use-location">Use my location</button>
+              <p class="feedback" id="location-status" role="status" aria-live="polite"></p>
+            </div>
+            <p class="field__hint">
+              A run is modelled at the coordinates of the roof the panels are on. Without
+              them the demo site is used, and the sheet says so.
+            </p>
           </fieldset>
 
           <div class="control-grid">
@@ -335,7 +351,7 @@
               आज रात का सुझाव देखने के लिए कोई डेमो चलाएँ।
             </p>
 
-            <!-- Raw codes: one click for an installer or a judge, invisible otherwise. -->
+            <!-- The audit record: human labels first, one wire line last. -->
             <details class="audit">
               <summary class="audit__toggle">Technical and audit details (for installers and judges)</summary>
               <div class="audit__body">
@@ -343,12 +359,40 @@
                   <span class="headline__code" id="headline-code">No run loaded</span>
                   <span class="badge badge--idle" id="headline-severity">Not evaluated</span>
                 </p>
-                <dl class="meta" id="headline-meta">
-                  <div><dt>Run</dt><dd class="mono" id="meta-run">not loaded</dd></div>
-                  <div><dt>Clock</dt><dd class="mono" id="meta-clock">not loaded</dd></div>
-                  <div><dt>Model</dt><dd class="mono" id="meta-model">not loaded</dd></div>
+                <dl class="audit-grid" id="headline-meta">
+                  <div class="audit-grid__item">
+                    <dt>Run</dt>
+                    <dd class="mono" id="meta-run">not loaded</dd>
+                  </div>
+                  <div class="audit-grid__item">
+                    <dt>Model</dt>
+                    <dd id="meta-model">not loaded</dd>
+                  </div>
+                  <div class="audit-grid__item">
+                    <dt>Action</dt>
+                    <dd id="meta-action">not loaded</dd>
+                  </div>
+                  <div class="audit-grid__item">
+                    <dt>Severity</dt>
+                    <dd id="meta-severity">not evaluated</dd>
+                  </div>
+                  <div class="audit-grid__item">
+                    <dt>Healthy days</dt>
+                    <dd id="meta-healthy">not loaded</dd>
+                  </div>
+                  <div class="audit-grid__item">
+                    <dt>Clock</dt>
+                    <dd id="meta-clock">not loaded</dd>
+                  </div>
                 </dl>
-                <div class="warning-list" id="warning-list" aria-label="Warnings attached to this run"></div>
+                <div class="audit__block">
+                  <p class="audit__label">Warnings</p>
+                  <div class="warning-list" id="warning-list" aria-label="Warnings attached to this run"></div>
+                </div>
+                <div class="audit__block">
+                  <p class="audit__label">Wire record</p>
+                  <p class="mono rawline" id="headline-raw">No run loaded.</p>
+                </div>
                 <p class="fineprint">
                   Clear-sky, transposition and cell-temperature models follow the published
                   NOAA, Haurwitz, Erbs and Sandia SAPM equations. The action above is the
@@ -622,8 +666,41 @@
             </p>
 
             <footer class="installer-sheet__footer">
-              <p class="mono" id="sheet-codes">run=n/a model=n/a action=n/a</p>
+              <dl class="sheet-facts">
+                <div class="sheet-facts__item">
+                  <dt>Run</dt>
+                  <dd class="mono" id="sheet-run">n/a</dd>
+                </div>
+                <div class="sheet-facts__item">
+                  <dt>Model</dt>
+                  <dd id="sheet-model">n/a</dd>
+                </div>
+                <div class="sheet-facts__item">
+                  <dt>Action</dt>
+                  <dd id="sheet-action-code">n/a</dd>
+                </div>
+                <div class="sheet-facts__item">
+                  <dt>Severity</dt>
+                  <dd id="sheet-severity">n/a</dd>
+                </div>
+                <div class="sheet-facts__item">
+                  <dt>Healthy days</dt>
+                  <dd id="sheet-healthy">n/a</dd>
+                </div>
+                <div class="sheet-facts__item">
+                  <dt>Clock</dt>
+                  <dd id="sheet-clock">n/a</dd>
+                </div>
+              </dl>
+              <div class="sheet-warnings">
+                <p class="sheet-facts__label">Warnings</p>
+                <div class="warning-list" id="sheet-warnings"></div>
+              </div>
               <p id="sheet-provenance">Provenance: not loaded.</p>
+              <p class="sheet-raw">
+                <span class="sheet-facts__label">Wire record</span>
+                <span class="mono" id="sheet-codes">run=n/a model=n/a action=n/a</span>
+              </p>
               <p>
                 Advisory only. Solar Clerk sends no control signal and makes no fault
                 diagnosis. Check the array, the inverter and the battery settings with a
@@ -636,6 +713,11 @@
     </main>
 
     <footer class="site-footer">
+      <ul class="footer-links">
+        <li><a href="http://github.com/Anjney-Lawaniya">GitHub</a></li>
+        <li><a href="https://www.linkedin.com/in/anjney-lawaniya">LinkedIn</a></li>
+        <li><a href="mailto:anjneylawaniya@gmail.com">Gmail</a></li>
+      </ul>
       <p>
         Weather and air quality modelled by
         <a href="https://open-meteo.com/en/license">Open-Meteo</a> (CAMS for
