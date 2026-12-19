@@ -137,6 +137,15 @@ function isoDay(value: string): string {
   }).format(parsed);
 }
 
+function todayIst(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: IST,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 /**
  * The name a browser gives the printed PDF. It comes from `document.title` at the
  * moment of printing, so the sheet sets that title first: run date, then the short
@@ -480,12 +489,17 @@ const TELEMETRY_WORD: Record<TelemetrySource, string> = {
 };
 
 /**
- * The sheet's first footer line, in plain words: what the numbers are, the run that
- * produced them and when it ran. No field names, no separators a reader has to parse.
+ * The sheet's first footer line, in plain words: when the numbers were recorded, what
+ * they are, and, when that was not today, the date the sheet was printed. A printed
+ * sheet leaves the house, so it has to say which day it is talking about without the
+ * reader holding the browser open beside it.
  */
 function provenanceLine(result: RunResult | null): string {
   if (result === null) return "Run details appear here.";
-  return `Weather ${WEATHER_WORD[result.source.weather]}, readings ${TELEMETRY_WORD[result.source.telemetry]}. Run ${result.run_id}, ${dayClock(result.as_of)}.`;
+  const onToday = isoDay(result.as_of) === todayIst();
+  const when = onToday ? `Today, ${dayClock(result.as_of)}` : `Recorded ${dayClock(result.as_of)}`;
+  const today = onToday ? "" : ` Today is ${day(new Date().toISOString())}.`;
+  return `${when}. Weather ${WEATHER_WORD[result.source.weather]}, readings ${TELEMETRY_WORD[result.source.telemetry]}.${today}`;
 }
 
 // --------------------------------------------------------------------------- //

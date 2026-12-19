@@ -246,6 +246,19 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
+/* The current date, one step quieter than the run date it sits beside. It only
+   appears when the run's own date is a recorded one, so the two never compete. */
+.prov-strip__today {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.prov-strip__today[hidden] {
+  display: none;
+}
+
 /* The panel floats under the whole bar: opening it moves nothing, and the toggle
    keeps its exact pixel position. */
 .prov-details {

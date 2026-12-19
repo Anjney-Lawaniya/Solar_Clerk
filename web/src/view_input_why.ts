@@ -142,6 +142,33 @@ function day(value: string): string {
   }).format(parsed);
 }
 
+function clock(value: string): string {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return `${new Intl.DateTimeFormat("en-IN", {
+    timeZone: IST,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(parsed)} IST`;
+}
+
+function dayClock(value: string): string {
+  return `${day(value)}, ${clock(value)}`;
+}
+
+/** The local calendar day of a wire timestamp, as YYYY-MM-DD. */
+function isoDay(value: string): string {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "undated";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: IST,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(parsed);
+}
+
 function isIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00+05:30`);
@@ -480,6 +507,7 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
 
   const runBadge = byId<HTMLSpanElement>("run-badge");
   const runCaption = byId<HTMLSpanElement>("run-caption");
+  const runToday = byId<HTMLSpanElement>("run-today");
   const runDetail = byId<HTMLSpanElement>("run-detail");
   const provWeather = byId<HTMLSpanElement>("prov-weather");
   const provTelemetry = byId<HTMLSpanElement>("prov-telemetry");
@@ -864,6 +892,8 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
       runBadge.className = "badge badge--idle";
       text(runBadge, "No run loaded");
       text(runCaption, "No run yet");
+      text(runToday, "");
+      runToday.hidden = true;
       text(runDetail, "Pick a demo or upload your readings.");
       setSourceBadge(provWeather, "Replay", "badge--replay");
       setSourceBadge(provTelemetry, "Simulated", "badge--simulated");
@@ -875,10 +905,23 @@ export function mountInputWhy(options: MountOptions): InputWhyView {
     const telemetry = result.source.telemetry;
     setSourceBadge(provWeather, WEATHER_BADGE[weather].label, WEATHER_BADGE[weather].tone);
     setSourceBadge(provTelemetry, TELEMETRY_BADGE[telemetry].label, TELEMETRY_BADGE[telemetry].tone);
-    text(runCaption, day(result.as_of));
+    // A run whose clock is today is today. Anything else is a recorded run, and the
+    // strip says so in the same breath as the current date, so no reader has to guess
+    // whether "14 Jan 2024" is the day they are looking at the page.
+    const runClock = dayClock(result.as_of);
+    const onToday = isoDay(result.as_of) === todayIst();
+    const when = onToday ? `Today, ${runClock}` : `Recorded ${runClock}`;
+    text(runCaption, when);
+    if (onToday) {
+      text(runToday, "");
+      runToday.hidden = true;
+    } else {
+      text(runToday, `Today is ${day(new Date().toISOString())}`);
+      runToday.hidden = false;
+    }
     text(
       runDetail,
-      `Weather ${WEATHER_BADGE[weather].word}, readings ${TELEMETRY_BADGE[telemetry].word}, ${result.run_id}`,
+      `${when} · Weather ${WEATHER_BADGE[weather].word}, readings ${TELEMETRY_BADGE[telemetry].word} · ${result.run_id}`,
     );
   };
 
