@@ -1,8 +1,10 @@
 # Solar Clerk
 
+[![Tests](https://github.com/Anjney-Lawaniya/Solar_Clerk/actions/workflows/tests.yml/badge.svg)](https://github.com/Anjney-Lawaniya/Solar_Clerk/actions/workflows/tests.yml)
+
 A rooftop solar ledger for a home or hostel in India. One screen answers what an owner actually asks when the inverter chart drops: how much of this did the weather explain, is a wash worth paying for, and what should I set the backup battery to tonight?
 
-[Live demo](https://anjney-lawaniya.github.io/Solar_Clerk/) | [Submission writeup](SUBMISSION.md) | Built for Winter Hacks, WeMakeDevs with AWS Builder Center, 17 to 20 December 2026
+[Live demo](https://anjney-lawaniya.github.io/Solar_Clerk/) | [Demo video, 2 minutes 44](https://youtu.be/dBpJF0v0EOY) | [Submission writeup](SUBMISSION.md) | Built for Winter Hacks, WeMakeDevs with AWS Builder Center, 17 to 20 December 2026
 
 ![Solar Clerk after a Delhi fog run: tonight's advice in English and Hindi, above the waterfall that explains the gap](docs/screenshots/tonight.png)
 

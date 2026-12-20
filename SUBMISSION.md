@@ -4,6 +4,7 @@ Winter Hacks, WeMakeDevs with AWS Builder Center, 17 to 20 December 2026.
 
 - Live page: https://anjney-lawaniya.github.io/Solar_Clerk/
 - Repository: https://github.com/Anjney-Lawaniya/Solar_Clerk
+- Demo video: https://youtu.be/dBpJF0v0EOY
 - Built by: Anjney Lawaniya, IIT Patna
 
 I built Solar Clerk as my Winter Hacks entry: a rooftop solar ledger for a home or hostel in India. You give it a week of daily generation readings. It tells you one thing to do tonight, with the evidence behind that advice and the conditions that would change it.
