@@ -1183,8 +1183,14 @@ def test_csv_run_falls_back_to_the_pinned_replay_offline():
 
 
 def test_csv_run_refuses_today_and_future_rows():
+    # "Today" is the API's IST calendar day, which is what backend.api._today()
+    # returns. The runner's local date is not the same thing: CI runs in UTC, so
+    # between 18:30 and 24:00 UTC the API is already on tomorrow's date and a row
+    # dated "today" in UTC is yesterday to it, which the API accepts. Ask the API
+    # for the day instead of the machine.
+    today = api._today()
     with local_store(), offline():
-        for when in (date.today(), date.today() + timedelta(days=1)):
+        for when in (today, today + timedelta(days=1)):
             response = call("POST", "/v1/runs",
                             csv_body([{"date": when.isoformat(), "energy_kwh": 4.0}]))
             assert response["statusCode"] == 400, when
